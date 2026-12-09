@@ -1062,7 +1062,7 @@ test('Test 9: Cross-browser packaging (Firefox AMO, Safari Xcode, icons, and run
   );
 });
 
-test('Test 10: After AI Easter egg mode (dates, 16 DNR rules + anti-loop, query rewrites, Reddit fallback)', () => {
+test('Test 10: After AI mode (dates, 16 DNR rules + anti-loop, query rewrites, Reddit fallback)', () => {
   const afterRange = getAfterDateRange('2022-11-29');
   assert.equal(afterRange.start.iso, '2022-11-30');
   assert.equal(afterRange.start.usDate, '11/30/2022');

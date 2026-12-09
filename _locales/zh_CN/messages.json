@@ -3,7 +3,7 @@
     "message": "Before AI"
   },
   "extDescription": {
-    "message": "将搜索、学术检索与百科浏览锁定在 ChatGPT 发布前（默认 2022-11-29，不含发布当日），含 After AI 彩蛋模式。"
+    "message": "将搜索、学术检索与百科浏览锁定在 ChatGPT 发布前（默认 2022-11-29，不含发布当日），并内置 After AI 模式。"
   },
   "cmdOpenWayback": {
     "message": "用 Before AI 打开当前网页的历史快照"

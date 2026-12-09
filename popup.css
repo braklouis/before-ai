@@ -742,7 +742,7 @@ input:focus-visible {
   color: var(--ink-faint);
 }
 
-/* After AI Easter Egg Banner & Pill */
+/* After AI Mode Banner & Pill */
 .easter-banner[hidden] {
   display: none;
 }

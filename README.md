@@ -93,7 +93,7 @@ All built-in default search engines offered by iOS Safari (`Google`, `Bing`, `Du
 2. **Per-Site Whitelist**: Pause/resume Before AI on the current domain in one click (automatically strips `oldid=` when resuming Wikipedia), or manage domains manually.
 3. **Custom Cutoff Date & JSON Config Import/Export**: Change cutoff dates (`1990-01-01` – `2099-12-31`), switch UI language (`EN` / `中文`), and export/import `before-ai-config.json`.
 4. **Page Tamper Warning Banner**: Inspects JSON-LD (`@graph`), `<meta>` tags (`article:modified_time`, `og:updated_time`, `DC.date.modified`, `last-modified`, `article:published_time`, `pubdate`), microdata, and `<article>`/`<header>` `<time>` elements (deliberately ignoring `document.lastModified` to prevent SSR false positives) to flag pre-dated pages rewritten after your cutoff date, with one-click Wayback snapshot & site exemption buttons.
-5. **Easter Egg — After AI Mode (Blue Theme)**: Click the top-left brand icon or bottom-right `✦ After AI` pill to invert the entire extension into a cool tech-blue **After AI** mode (`#2563EB` / blue `AI` badge) that searches **only the post-AI era** (`2022-11-30` onward).
+5. **After AI Mode (Blue Theme)**: Click the top-left brand icon or bottom-right `✦ After AI` pill to invert the entire extension into a cool tech-blue **After AI** mode (`#2563EB` / blue `AI` badge) that searches **only the post-AI era** (`2022-11-30` onward).
 
 ---
 

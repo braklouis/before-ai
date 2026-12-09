@@ -111,8 +111,8 @@ node scripts/build.mjs --target=safari
    - 自动解析页面中的 JSON-LD（含 `@graph`）、Meta 标签（`article:modified_time`、`og:updated_time`、`DC.date.modified`、`last-modified`、`article:published_time`、`pubdate`）、微数据与 `<article>`/`<header>` 内的 `<time datetime>`（不使用易误报的 `document.lastModified`）。
    - 若检测到页面修改时间或发布时间晚于当前截止日期，顶部弹出 Shadow DOM 隔离的预警横幅，提供「查看历史快照」、「豁免此站点」与「×」关闭按钮。
 
-5. **彩蛋模式：After AI（蓝色反转主题）**
-   - 点击 Popup 左上角品牌图标或右下角 `✦ After AI` 胶囊按钮即可触发反转彩蛋。
+5. **After AI 模式（蓝色反转主题）**
+   - 点击 Popup 左上角品牌图标或右下角 `✦ After AI` 胶囊按钮即可切换反转模式。
    - 整体界面、工具栏图标与徽章（显示蓝底 `AI`）以及 Reddit 快捷栏切换为科技蓝冷色调，并将所有搜索与学术站点反向锁定为 **仅检索 AI 时代之后**（默认 `2022-11-30` 起，自动放行 Wikipedia 最新词条并暂停篡改预警）；随时可点击顶部提示条一键回归 **Before AI**。
 
 ---

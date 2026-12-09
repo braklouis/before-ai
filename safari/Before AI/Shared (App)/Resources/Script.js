@@ -44,7 +44,7 @@ const COPY = {
             '打开手机 <strong>设置</strong> → <strong>App</strong> → <strong>Safari 浏览器</strong> → <strong>扩展</strong> → <strong>Before AI</strong>。',
             '开启 <strong>允许扩展</strong>。',
             '在网站权限中将其设为 <strong>允许</strong>（用于搜索引擎与维基百科）。',
-            '打开 <strong>Safari</strong>，点击地址栏旁的 <strong>扩展图标</strong> 选择 <strong>Before AI</strong>，即可设置截止日期、豁免站点或体验蓝色 <strong>After AI</strong> 彩蛋模式。'
+            '打开 <strong>Safari</strong>，点击地址栏旁的 <strong>扩展图标</strong> 选择 <strong>Before AI</strong>，即可设置截止日期、豁免站点或切换蓝色 <strong>After AI</strong> 模式。'
         ],
         macGuideTitle: '如何在 Mac 上开启',
         macSteps: [
@@ -58,7 +58,7 @@ const COPY = {
             '<strong>9 大学术数据库</strong>：Google Scholar、Semantic Scholar、arXiv、PubMed、IEEE、ACM、Springer、JSTOR、OpenAlex',
             '<strong>Wikipedia 历史穿越</strong>：自动跳转至截止日期前的最后历史修订版',
             '<strong>内容社区与快照</strong>：支持 YouTube、GitHub、StackOverflow、Reddit、Hacker News 及一键 Wayback 历史快照',
-            '<strong>篡改预警与 After AI</strong>：识别标称旧日期但后期改写的网页，并内置蓝色 After AI 反转彩蛋模式'
+            '<strong>篡改预警与 After AI</strong>：识别标称旧日期但后期改写的网页，并支持蓝色 After AI 反转模式'
         ],
         privacyTitle: '100% 本地隐私运行',
         privacyBody: '无账号系统、无埋点统计、无远程服务器上传，所有规则与偏好配置均保存在本机。'
