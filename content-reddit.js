@@ -3,7 +3,7 @@
 
   const BAR_ID = 'before-ai-reddit-bar';
   const DEFAULT_CUTOFF_DATE = '2022-11-29';
-  const STORAGE_KEYS = ['enabled', 'cutoffDate', 'sites', 'whitelist'];
+  const STORAGE_KEYS = ['enabled', 'mode', 'cutoffDate', 'sites', 'whitelist'];
 
   if (typeof window.__beforeAiRedditRender === 'function') {
     window.__beforeAiRedditRender();
@@ -53,28 +53,48 @@
     return DEFAULT_CUTOFF_DATE;
   }
 
+  function getNextIsoDate(isoDate) {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d) + 86400000);
+    const yyyy = String(dt.getUTCFullYear());
+    const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getUTCDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
   /**
-   * Build Google and Kagi Reddit fallback search URLs constrained before cutoffDate.
+   * Build Google and Kagi Reddit fallback search URLs constrained by cutoffDate and mode.
    * @param {string} query
    * @param {string} cutoffDate
-   * @returns {{ googleUrl: string, kagiUrl: string }}
+   * @param {'before' | 'after'} mode
+   * @returns {{ googleUrl: string, kagiUrl: string, displayDate: string }}
    */
-  function buildFallbackUrls(query, cutoffDate) {
+  function buildFallbackUrls(query, cutoffDate, mode) {
+    const isAfter = mode === 'after';
     const trimmed = typeof query === 'string' ? query.trim() : '';
     const siteQuery = trimmed ? `site:reddit.com ${trimmed}` : 'site:reddit.com';
-    const [yyyy, mm, dd] = cutoffDate.split('-');
+    const targetIso = isAfter ? getNextIsoDate(cutoffDate) : cutoffDate;
+    const [yyyy, mm, dd] = targetIso.split('-');
 
     const google = new URL('https://www.google.com/search');
     google.searchParams.set('q', siteQuery);
-    google.searchParams.set('tbs', `cdr:1,cd_max:${mm}/${dd}/${yyyy}`);
+    google.searchParams.set(
+      'tbs',
+      isAfter ? `cdr:1,cd_min:${mm}/${dd}/${yyyy}` : `cdr:1,cd_max:${mm}/${dd}/${yyyy}`
+    );
 
     const kagi = new URL('https://kagi.com/search');
     kagi.searchParams.set('q', siteQuery);
-    kagi.searchParams.set('to_date', cutoffDate);
+    if (isAfter) {
+      kagi.searchParams.set('from_date', targetIso);
+    } else {
+      kagi.searchParams.set('to_date', targetIso);
+    }
 
     return {
       googleUrl: google.toString(),
       kagiUrl: kagi.toString(),
+      displayDate: targetIso,
     };
   }
 
@@ -105,11 +125,12 @@
    * @param {string} cutoffDate
    * @param {string} query
    */
-  function mountOrUpdateBar(cutoffDate, query) {
+  function mountOrUpdateBar(cutoffDate, query, mode) {
     const targetParent = document.body || document.documentElement;
     if (!targetParent) return;
 
-    const { googleUrl, kagiUrl } = buildFallbackUrls(query, cutoffDate);
+    const isAfter = mode === 'after';
+    const { googleUrl, kagiUrl, displayDate } = buildFallbackUrls(query, cutoffDate, mode);
 
     let host = document.getElementById(BAR_ID);
     if (!host) {
@@ -123,6 +144,34 @@
 
     const shadow = host.shadowRoot || host.attachShadow({ mode: 'open' });
     shadow.textContent = '';
+
+    const palette = isAfter
+      ? {
+          bg: '#EFF6FF',
+          ink: '#0F172A',
+          border: '#BFDBFE',
+          badge: '#1D4ED8',
+          accent: '#2563EB',
+          accentHover: '#1D4ED8',
+          hint: '#475569',
+          btnBorder: '#93C5FD',
+          btnHoverBg: '#DBEAFE',
+          close: '#64748B',
+          closeHover: '#DBEAFE',
+        }
+      : {
+          bg: '#FAF8F5',
+          ink: '#1C1917',
+          border: '#E7E2DA',
+          badge: '#9A3412',
+          accent: '#B45309',
+          accentHover: '#92400E',
+          hint: '#57534E',
+          btnBorder: '#D6CFC5',
+          btnHoverBg: '#F5F0E8',
+          close: '#78716C',
+          closeHover: '#EDE8E0',
+        };
 
     const style = document.createElement('style');
     style.textContent = `
@@ -140,9 +189,9 @@
         justify-content: space-between;
         gap: 10px;
         padding: 8px 16px;
-        background: #FAF8F5;
-        color: #1C1917;
-        border-bottom: 1px solid #E7E2DA;
+        background: ${palette.bg};
+        color: ${palette.ink};
+        border-bottom: 1px solid ${palette.border};
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
         font-size: 13px;
         line-height: 1.4;
@@ -158,18 +207,18 @@
         align-items: center;
         gap: 6px;
         font-weight: 600;
-        color: #9A3412;
+        color: ${palette.badge};
         white-space: nowrap;
       }
       .dot {
         width: 8px;
         height: 8px;
         border-radius: 9999px;
-        background: #B45309;
+        background: ${palette.accent};
         flex: 0 0 auto;
       }
       .hint {
-        color: #57534E;
+        color: ${palette.hint};
         font-size: 12px;
       }
       .actions {
@@ -183,9 +232,9 @@
         align-items: center;
         padding: 4px 10px;
         border-radius: 6px;
-        border: 1px solid #D6CFC5;
+        border: 1px solid ${palette.btnBorder};
         background: #FFFFFF;
-        color: #1C1917;
+        color: ${palette.ink};
         text-decoration: none;
         font-size: 12px;
         font-weight: 500;
@@ -193,23 +242,23 @@
         transition: background-color 0.15s ease, border-color 0.15s ease;
       }
       .btn:hover {
-        background: #F5F0E8;
-        border-color: #B45309;
+        background: ${palette.btnHoverBg};
+        border-color: ${palette.accent};
       }
       .btn-primary {
-        background: #B45309;
-        border-color: #B45309;
+        background: ${palette.accent};
+        border-color: ${palette.accent};
         color: #FFFFFF;
       }
       .btn-primary:hover {
-        background: #92400E;
-        border-color: #92400E;
+        background: ${palette.accentHover};
+        border-color: ${palette.accentHover};
       }
       .close {
         appearance: none;
         border: none;
         background: transparent;
-        color: #78716C;
+        color: ${palette.close};
         font-size: 16px;
         line-height: 1;
         padding: 2px 6px;
@@ -217,15 +266,15 @@
         cursor: pointer;
       }
       .close:hover {
-        background: #EDE8E0;
-        color: #1C1917;
+        background: ${palette.closeHover};
+        color: ${palette.ink};
       }
     `;
 
     const bar = document.createElement('div');
     bar.className = 'bar';
     bar.setAttribute('role', 'region');
-    bar.setAttribute('aria-label', 'Before AI Reddit 快捷搜索栏');
+    bar.setAttribute('aria-label', isAfter ? 'After AI Reddit 快捷搜索栏' : 'Before AI Reddit 快捷搜索栏');
 
     const left = document.createElement('div');
     left.className = 'left';
@@ -235,12 +284,16 @@
     const dot = document.createElement('span');
     dot.className = 'dot';
     const label = document.createElement('span');
-    label.textContent = `Before AI · ${cutoffDate} 之前`;
+    label.textContent = isAfter
+      ? `After AI · ${displayDate} 之后`
+      : `Before AI · ${displayDate} 之前`;
     badge.append(dot, label);
 
     const hint = document.createElement('span');
     hint.className = 'hint';
-    hint.textContent = 'Reddit 原生搜索无截止日期筛选，可一键通过外部搜索引擎检索历史讨论';
+    hint.textContent = isAfter
+      ? 'Reddit 原生搜索无自定义起止日期，可一键检索 AI 时代之后的讨论'
+      : 'Reddit 原生搜索无截止日期筛选，可一键通过外部搜索引擎检索历史讨论';
 
     left.append(badge, hint);
 
@@ -252,14 +305,14 @@
     googleBtn.href = googleUrl;
     googleBtn.target = '_blank';
     googleBtn.rel = 'noopener noreferrer';
-    googleBtn.textContent = '用 Google 搜索旧贴';
+    googleBtn.textContent = isAfter ? '用 Google 搜索新贴' : '用 Google 搜索旧贴';
 
     const kagiBtn = document.createElement('a');
     kagiBtn.className = 'btn';
     kagiBtn.href = kagiUrl;
     kagiBtn.target = '_blank';
     kagiBtn.rel = 'noopener noreferrer';
-    kagiBtn.textContent = '用 Kagi 搜索旧贴';
+    kagiBtn.textContent = isAfter ? '用 Kagi 搜索新贴' : '用 Kagi 搜索旧贴';
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
@@ -297,6 +350,7 @@
     if (seq !== renderSeq) return;
 
     const enabled = data.enabled !== false;
+    const mode = data.mode === 'after' ? 'after' : 'before';
     const redditEnabled = data.sites?.reddit !== false;
     const cutoffDate = resolveCutoffDate(data.cutoffDate);
     const whitelist = Array.isArray(data.whitelist) ? data.whitelist : [];
@@ -311,7 +365,7 @@
       return;
     }
 
-    mountOrUpdateBar(cutoffDate, readSearchQuery());
+    mountOrUpdateBar(cutoffDate, readSearchQuery(), mode);
   }
 
   window.__beforeAiRedditRender = function () {

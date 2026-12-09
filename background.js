@@ -89,21 +89,29 @@ async function syncContextMenus(year) {
  * @param {boolean} enabled
  * @returns {Promise<void>}
  */
-async function syncActionState(enabled) {
+async function syncActionState(enabled, mode = 'before') {
   if (!chrome.action) return;
-  const iconPaths = enabled
+  const isAfter = mode === 'after';
+  const iconPaths = !enabled
     ? {
-        16: 'icons/icon-16.png',
-        32: 'icons/icon-32.png',
-        48: 'icons/icon-48.png',
-        128: 'icons/icon-128.png',
-      }
-    : {
         16: 'icons/icon-off-16.png',
         32: 'icons/icon-off-32.png',
         48: 'icons/icon-off-48.png',
         128: 'icons/icon-off-128.png',
-      };
+      }
+    : isAfter
+      ? {
+          16: 'icons/icon-after-16.png',
+          32: 'icons/icon-after-32.png',
+          48: 'icons/icon-after-48.png',
+          128: 'icons/icon-after-128.png',
+        }
+      : {
+          16: 'icons/icon-16.png',
+          32: 'icons/icon-32.png',
+          48: 'icons/icon-48.png',
+          128: 'icons/icon-128.png',
+        };
 
   if (typeof chrome.action.setIcon === 'function') {
     try {
@@ -114,14 +122,14 @@ async function syncActionState(enabled) {
   }
   if (typeof chrome.action.setBadgeText === 'function') {
     try {
-      await chrome.action.setBadgeText({ text: enabled ? 'ON' : '' });
+      await chrome.action.setBadgeText({ text: enabled ? (isAfter ? 'AI' : 'ON') : '' });
     } catch (err) {
       console.warn('[Before AI] action.setBadgeText:', err?.message || err);
     }
   }
   if (enabled && typeof chrome.action.setBadgeBackgroundColor === 'function') {
     try {
-      await chrome.action.setBadgeBackgroundColor({ color: '#B45309' });
+      await chrome.action.setBadgeBackgroundColor({ color: isAfter ? '#2563EB' : '#B45309' });
     } catch (err) {
       console.warn('[Before AI] action.setBadgeBackgroundColor:', err?.message || err);
     }
@@ -149,7 +157,7 @@ async function runSync() {
     }
   }
 
-  await syncActionState(Boolean(config.enabled));
+  await syncActionState(Boolean(config.enabled), config.mode);
   const { yyyy } = formatDateParts(config.cutoffDate);
   await syncContextMenus(yyyy);
 
@@ -459,7 +467,7 @@ async function handleBeforeNavigate(details) {
     return;
   }
 
-  if (config.sites.wikipedia) {
+  if (config.mode !== 'after' && config.sites.wikipedia) {
     const parsed = parseWikipediaArticleUrl(details.url);
     if (parsed && !isHostWhitelisted(parsed.hostname, config.whitelist)) {
       await handleWikipediaNavigation(details.tabId, details.url, parsed, config.cutoffDate);

@@ -3,7 +3,7 @@
 
   const BANNER_ID = 'before-ai-tamper-banner';
   const DEFAULT_CUTOFF_DATE = '2022-11-29';
-  const STORAGE_KEYS = ['enabled', 'cutoffDate', 'tamperWarning', 'whitelist'];
+  const STORAGE_KEYS = ['enabled', 'mode', 'cutoffDate', 'tamperWarning', 'whitelist'];
   const MIN_VALID_TS = Date.UTC(1990, 0, 1, 0, 0, 0);
 
   const MODIFIED_META_KEYS = new Set([
@@ -612,11 +612,12 @@
     if (seq !== evaluateSeq) return;
 
     const enabled = typeof raw.enabled === 'boolean' ? raw.enabled : true;
+    const mode = raw.mode === 'after' ? 'after' : 'before';
     const tamperWarning = typeof raw.tamperWarning === 'boolean' ? raw.tamperWarning : true;
     const cutoffDate = isValidCutoffDate(raw.cutoffDate) ? raw.cutoffDate.trim() : DEFAULT_CUTOFF_DATE;
     const whitelist = Array.isArray(raw.whitelist) ? raw.whitelist : [];
 
-    if (!enabled || !tamperWarning || isHostWhitelisted(location.hostname, whitelist)) {
+    if (!enabled || mode === 'after' || !tamperWarning || isHostWhitelisted(location.hostname, whitelist)) {
       removeBanner();
       return;
     }
@@ -658,7 +659,7 @@
   if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
     chrome.storage.onChanged.addListener((changes, areaName) => {
       if (areaName !== 'local') return;
-      if (changes.enabled || changes.tamperWarning || changes.cutoffDate || changes.whitelist) {
+      if (changes.enabled || changes.mode || changes.tamperWarning || changes.cutoffDate || changes.whitelist) {
         runDetector().catch(() => {});
       }
     });

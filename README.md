@@ -7,14 +7,14 @@
 ## 安装指南（全端）
 
 ### 1. Chrome / Edge / Brave（推荐直接安装）
-1. 前往 [GitHub Releases](https://github.com/braklouis/before-ai/releases) 下载 `before-ai-chrome-v1.1.0.zip` 并解压（或执行 `git clone https://github.com/braklouis/before-ai.git`）。
+1. 前往 [GitHub Releases](https://github.com/braklouis/before-ai/releases) 下载 `before-ai-chrome-v1.2.0.zip`（或最新版本的 Chrome 包）并解压（或执行 `git clone https://github.com/braklouis/before-ai.git`）。
 2. 在地址栏打开 `chrome://extensions`（Edge 用 `edge://extensions`，Brave 用 `brave://extensions`）。
 3. 开启右上角的 **开发者模式（Developer mode）**。
 4. 点击 **加载已解压的扩展程序（Load unpacked）**，选择解压后的文件夹（或克隆的 `before-ai/` 目录）。
 5. 安装完成后建议将扩展图标固定到工具栏；开启状态下图标呈琥珀色，徽章显示 `ON`。
 
 ### 2. Firefox（桌面版）
-1. 前往 [GitHub Releases](https://github.com/braklouis/before-ai/releases) 下载 `before-ai-firefox-v1.1.0.zip` 并解压到一个文件夹（或克隆仓库后运行 `node scripts/build.mjs --target=firefox`，产物在 `dist/firefox/`）。
+1. 前往 [GitHub Releases](https://github.com/braklouis/before-ai/releases) 下载 `before-ai-firefox-v1.2.0.zip`（或最新版本的 Firefox 包）并解压到一个文件夹（或克隆仓库后运行 `node scripts/build.mjs --target=firefox`，产物在 `dist/firefox/`）。
 2. 在 Firefox 地址栏打开 `about:debugging#/runtime/this-firefox`。
 3. 点击 **临时载入附加组件...（Load Temporary Add-on...）**。
 4. 选择解压目录中的 `manifest.json` 即可立即生效。
@@ -100,6 +100,10 @@ node scripts/build.mjs --target=safari
    - 仅在打开普通文章/网页（自动跳过搜索引擎结果页、Wayback 快照页、带 `oldid=` 的 Wikipedia 页及白名单站点）且 Popup 中开启「页面篡改预警横幅」（默认开启）时运行。
    - 自动解析页面中的 JSON-LD（含 `@graph`）、Meta 标签（`article:modified_time`、`og:updated_time`、`DC.date.modified`、`last-modified`、`article:published_time`、`pubdate`）、微数据与 `<article>`/`<header>` 内的 `<time datetime>`（不使用易误报的 `document.lastModified`）。
    - 若检测到页面修改时间或发布时间晚于当前截止日期，顶部弹出 Shadow DOM 隔离的预警横幅，提供「查看历史快照」、「豁免此站点」与「×」关闭按钮。
+
+5. **彩蛋模式：After AI（蓝色反转主题）**
+   - 点击 Popup 左上角品牌图标或右下角 `✦ After AI` 胶囊按钮即可触发反转彩蛋。
+   - 整体界面、工具栏图标与徽章（显示蓝底 `AI`）以及 Reddit 快捷栏切换为科技蓝冷色调，并将所有搜索与学术站点反向锁定为 **仅检索 AI 时代之后**（默认 `2022-11-30` 起，自动放行 Wikipedia 最新词条并暂停篡改预警）；随时可点击顶部提示条一键回归 **Before AI**。
 
 ---
 

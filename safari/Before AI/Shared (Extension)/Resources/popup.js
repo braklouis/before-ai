@@ -3,6 +3,7 @@ import {
   SITES,
   DEFAULT_CUTOFF_DATE,
   formatDateParts,
+  getAfterDateRange,
   buildWaybackUrl,
 } from './sites.js';
 import {
@@ -17,9 +18,13 @@ import {
 
 const el = {
   body: document.body,
+  brandModeTrigger: document.getElementById('brand-mode-trigger'),
+  brandTitle: document.getElementById('brand-title'),
   masterToggle: document.getElementById('master-toggle'),
   statusBadge: document.getElementById('status-badge'),
   statusSubtitle: document.getElementById('status-subtitle'),
+  afterAiBanner: document.getElementById('after-ai-banner'),
+  exitAfterAiBtn: document.getElementById('exit-after-ai-btn'),
   cutoffDate: document.getElementById('cutoff-date'),
   resetDateBtn: document.getElementById('reset-date-btn'),
   dateError: document.getElementById('date-error'),
@@ -39,6 +44,7 @@ const el = {
   exportBtn: document.getElementById('export-btn'),
   importBtn: document.getElementById('import-btn'),
   importFile: document.getElementById('import-file'),
+  modeToggleBtn: document.getElementById('mode-toggle-btn'),
   statusMessage: document.getElementById('status-message'),
 };
 
@@ -118,12 +124,23 @@ function getSafeCutoffYear(dateStr) {
 }
 
 function renderHeaderAndDate() {
-  const { enabled, cutoffDate, tamperWarning } = currentConfig;
+  const { enabled, mode, cutoffDate, tamperWarning } = currentConfig;
+  const isAfter = mode === 'after';
+
   el.body.classList.toggle('is-disabled', !enabled);
+  el.body.classList.toggle('is-after-ai', isAfter);
   el.masterToggle.checked = Boolean(enabled);
   el.tamperWarningToggle.checked = tamperWarning !== false;
-  el.statusBadge.textContent = enabled ? '运行中' : '已暂停';
-  el.statusSubtitle.textContent = `${cutoffDate} 之前`;
+
+  el.brandTitle.textContent = isAfter ? 'After AI' : 'Before AI';
+  el.statusBadge.textContent = !enabled ? '已暂停' : isAfter ? 'AI 彩蛋' : '运行中';
+  el.statusSubtitle.textContent = isAfter
+    ? `${getAfterDateRange(cutoffDate).start.iso} 之后`
+    : `${cutoffDate} 之前`;
+
+  el.afterAiBanner.hidden = !isAfter;
+  el.modeToggleBtn.textContent = isAfter ? '↺ Before AI' : '✦ After AI';
+  el.modeToggleBtn.classList.toggle('is-after', isAfter);
 
   if (el.cutoffDate.value !== cutoffDate) {
     el.cutoffDate.value = cutoffDate;
@@ -154,12 +171,13 @@ function renderTabActions() {
 
   const hostname = parsedHttp.hostname.toLowerCase();
   const whitelisted = isHostWhitelisted(hostname, currentConfig.whitelist);
+  const modeName = currentConfig.mode === 'after' ? 'After AI' : 'Before AI';
 
   el.whitelistTabBtn.disabled = false;
   el.whitelistTabBtn.classList.toggle('is-whitelisted', whitelisted);
   el.whitelistTabLabel.textContent = whitelisted
-    ? '恢复此站点的 Before AI'
-    : '在此站点暂停 Before AI';
+    ? `恢复此站点的 ${modeName}`
+    : `在此站点暂停 ${modeName}`;
   el.whitelistTabHost.textContent = hostname;
   el.whitelistTabHost.hidden = false;
 
@@ -328,6 +346,25 @@ async function handleMasterToggle() {
   currentConfig = { ...currentConfig, enabled };
   renderHeaderAndDate();
   await persistAndSync({ enabled });
+}
+
+async function handleModeSwitch(targetMode) {
+  const nextMode =
+    targetMode === 'before' || targetMode === 'after'
+      ? targetMode
+      : currentConfig.mode === 'after'
+        ? 'before'
+        : 'after';
+
+  currentConfig = { ...currentConfig, mode: nextMode };
+  renderAll();
+  await persistAndSync({ mode: nextMode });
+  showStatusMessage(
+    nextMode === 'after'
+      ? '✦ After AI 彩蛋已开启：只看 AI 时代之后'
+      : '已切换回 Before AI 怀旧时间锁',
+    'success'
+  );
 }
 
 async function handleTamperWarningToggle() {
@@ -515,6 +552,9 @@ async function handleImportFileChange(event) {
 }
 
 function bindEvents() {
+  el.brandModeTrigger.addEventListener('click', () => handleModeSwitch());
+  el.modeToggleBtn.addEventListener('click', () => handleModeSwitch());
+  el.exitAfterAiBtn.addEventListener('click', () => handleModeSwitch('before'));
   el.masterToggle.addEventListener('change', handleMasterToggle);
   el.tamperWarningToggle.addEventListener('change', handleTamperWarningToggle);
   el.cutoffDate.addEventListener('change', handleDateChange);

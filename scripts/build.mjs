@@ -28,6 +28,10 @@ const STANDARD_ICONS = [
   'icons/icon-off-32.png',
   'icons/icon-off-48.png',
   'icons/icon-off-128.png',
+  'icons/icon-after-16.png',
+  'icons/icon-after-32.png',
+  'icons/icon-after-48.png',
+  'icons/icon-after-128.png',
 ];
 
 const SAFARI_EXTRA_ICONS = [

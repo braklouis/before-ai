@@ -210,18 +210,18 @@
       "kind": "group",
       "name": "Products",
       "children": [
-        { "path": "<PRODUCTS>/Before AI.app", "id": "D164CB7A30C92C5300800C2A", "type": "wrapper.application", "index": false },
-        { "path": "<PRODUCTS>/Before AI.app", "id": "D164CB8C30C92C5300800C2A", "type": "wrapper.application", "index": false },
-        { "path": "<PRODUCTS>/Before AI Extension.appex", "id": "D164CB9830C92C5300800C2A", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Before AI (iOS)/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
-        { "path": "<PRODUCTS>/Before AI Extension.appex", "id": "D164CBA230C92C5300800C2A", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Before AI (macOS)/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
+        { "path": "<PRODUCTS>/Before AI.app", "id": "D195F6FF30C930C000E35AD5", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/Before AI.app", "id": "D195F71130C930C000E35AD5", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/Before AI Extension.appex", "id": "D195F71D30C930C000E35AD5", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Before AI (iOS)/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
+        { "path": "<PRODUCTS>/Before AI Extension.appex", "id": "D195F72730C930C000E35AD5", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Before AI (macOS)/copy/Embed Foundation Extensions", "header-preservation": "remove-on-copy" } ] },
       ],
     },
   ],
   "targets": [
     {
       "name": "Before AI (iOS)",
-      "id": "D164CB7930C92C5300800C2A",
-      "product": "id:D164CB7A30C92C5300800C2A",
+      "id": "D195F6FE30C930C000E35AD5",
+      "product": "id:D195F6FF30C930C000E35AD5",
       "product-type": "application",
       "dependencies": [
         "Before AI Extension (iOS)",
@@ -275,8 +275,8 @@
       },
     }, {
       "name": "Before AI (macOS)",
-      "id": "D164CB8B30C92C5300800C2A",
-      "product": "id:D164CB8C30C92C5300800C2A",
+      "id": "D195F71030C930C000E35AD5",
+      "product": "id:D195F71130C930C000E35AD5",
       "product-type": "application",
       "dependencies": [
         "Before AI Extension (macOS)",
@@ -330,8 +330,8 @@
       },
     }, {
       "name": "Before AI Extension (iOS)",
-      "id": "D164CB9730C92C5300800C2A",
-      "product": "id:D164CB9830C92C5300800C2A",
+      "id": "D195F71C30C930C000E35AD5",
+      "product": "id:D195F71D30C930C000E35AD5",
       "product-type": "app-extension",
       "build-phases": [
         "compile-sources",
@@ -370,8 +370,8 @@
       },
     }, {
       "name": "Before AI Extension (macOS)",
-      "id": "D164CBA130C92C5300800C2A",
-      "product": "id:D164CBA230C92C5300800C2A",
+      "id": "D195F72630C930C000E35AD5",
+      "product": "id:D195F72730C930C000E35AD5",
       "product-type": "app-extension",
       "build-phases": [
         "compile-sources",

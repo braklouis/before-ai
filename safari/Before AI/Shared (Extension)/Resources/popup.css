@@ -41,6 +41,22 @@ body.app {
   font-size: 12.5px;
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+body.app.is-after-ai {
+  --bg: #F0F6FF;
+  --surface: #FFFFFF;
+  --surface-subtle: #E0ECFF;
+  --ink: #0F172A;
+  --ink-muted: #334155;
+  --ink-faint: #64748B;
+  --border: #CBDDF8;
+  --border-strong: #93C5FD;
+  --accent: #2563EB;
+  --accent-hover: #1D4ED8;
+  --accent-tint: #DBEAFE;
+  --accent-border: #3B82F6;
 }
 
 button,
@@ -76,7 +92,15 @@ input {
   border-radius: 7px;
   color: var(--accent);
   flex-shrink: 0;
-  transition: color 0.15s ease;
+  transition: color 0.15s ease, transform 0.12s ease;
+}
+
+.brand-mark-btn:hover {
+  transform: scale(1.06);
+}
+
+.brand-mark-btn:active {
+  transform: scale(0.95);
 }
 
 .app.is-disabled .brand-mark {
@@ -111,6 +135,12 @@ input {
   background: var(--accent-tint);
   color: var(--accent);
   border: 1px solid rgba(180, 83, 9, 0.2);
+}
+
+.app.is-after-ai .status-badge {
+  background: var(--accent-tint);
+  color: var(--accent-hover);
+  border-color: rgba(37, 99, 235, 0.25);
 }
 
 .app.is-disabled .status-badge {
@@ -686,6 +716,76 @@ input:focus-visible {
 .footer-note {
   font-size: 10.5px;
   color: var(--ink-faint);
+}
+
+/* After AI Easter Egg Banner & Pill */
+.easter-banner[hidden] {
+  display: none;
+}
+
+.easter-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--accent-tint);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-hover);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.easter-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.easter-exit-btn {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--accent-hover);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.easter-exit-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.mode-pill-btn {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid #BFDBFE;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.mode-pill-btn:hover {
+  background: #DBEAFE;
+  border-color: #3B82F6;
+}
+
+.mode-pill-btn.is-after {
+  border-color: #FDE68A;
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+.mode-pill-btn.is-after:hover {
+  background: #FDE68A;
+  border-color: #D97706;
 }
 
 .status-message {

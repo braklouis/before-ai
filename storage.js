@@ -6,7 +6,7 @@ import { ALL_SITE_IDS, DEFAULT_CUTOFF_DATE } from './sites.js';
 
 export const CONFIG_VERSION = 1;
 
-export const STORAGE_KEYS = ['enabled', 'cutoffDate', 'tamperWarning', 'sites', 'whitelist'];
+export const STORAGE_KEYS = ['enabled', 'mode', 'cutoffDate', 'tamperWarning', 'sites', 'whitelist'];
 
 const defaultSites = {};
 for (const siteId of ALL_SITE_IDS) {
@@ -15,6 +15,7 @@ for (const siteId of ALL_SITE_IDS) {
 
 export const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
+  mode: 'before',
   cutoffDate: DEFAULT_CUTOFF_DATE,
   tamperWarning: true,
   sites: Object.freeze(defaultSites),
@@ -133,6 +134,7 @@ export function normalizeConfig(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
 
   const enabled = typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_CONFIG.enabled;
+  const mode = src.mode === 'after' ? 'after' : DEFAULT_CONFIG.mode;
   const cutoffDate = isValidCutoffDate(src.cutoffDate)
     ? src.cutoffDate.trim()
     : DEFAULT_CONFIG.cutoffDate;
@@ -160,6 +162,7 @@ export function normalizeConfig(raw) {
 
   return {
     enabled,
+    mode,
     cutoffDate,
     tamperWarning,
     sites,
@@ -186,6 +189,10 @@ export function validateImportedConfig(raw) {
 
   if ('enabled' in raw && typeof raw.enabled !== 'boolean') {
     return { ok: false, error: 'enabled 字段必须为布尔值' };
+  }
+
+  if ('mode' in raw && raw.mode !== 'before' && raw.mode !== 'after') {
+    return { ok: false, error: 'mode 字段必须为 before 或 after' };
   }
 
   if ('tamperWarning' in raw && typeof raw.tamperWarning !== 'boolean') {
@@ -235,6 +242,7 @@ export function exportConfigPayload(config) {
   return {
     version: CONFIG_VERSION,
     enabled: normalized.enabled,
+    mode: normalized.mode,
     cutoffDate: normalized.cutoffDate,
     tamperWarning: normalized.tamperWarning,
     sites: { ...normalized.sites },
@@ -267,6 +275,7 @@ export async function saveConfig(partialOrFull) {
 
   const next = normalizeConfig({
     enabled: 'enabled' in patch ? patch.enabled : current.enabled,
+    mode: 'mode' in patch ? patch.mode : current.mode,
     cutoffDate: 'cutoffDate' in patch ? patch.cutoffDate : current.cutoffDate,
     tamperWarning: 'tamperWarning' in patch ? patch.tamperWarning : current.tamperWarning,
     sites: mergedSites,
@@ -275,6 +284,7 @@ export async function saveConfig(partialOrFull) {
 
   await chrome.storage.local.set({
     enabled: next.enabled,
+    mode: next.mode,
     cutoffDate: next.cutoffDate,
     tamperWarning: next.tamperWarning,
     sites: next.sites,

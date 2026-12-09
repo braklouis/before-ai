@@ -19,6 +19,7 @@ const {
   SITES,
   ALL_SITE_IDS,
   formatDateParts,
+  getAfterDateRange,
   buildDynamicRules,
   rewriteQuerySiteUrl,
   parseWikipediaArticleUrl,
@@ -583,8 +584,9 @@ test('Test 6: Wayback Machine & Reddit helpers', () => {
 
 test('Test 7: storage.js validation, whitelist, config round-trip, and cross-file syntax check', () => {
   assert.equal(CONFIG_VERSION, 1);
-  assert.deepEqual(STORAGE_KEYS, ['enabled', 'cutoffDate', 'tamperWarning', 'sites', 'whitelist']);
+  assert.deepEqual(STORAGE_KEYS, ['enabled', 'mode', 'cutoffDate', 'tamperWarning', 'sites', 'whitelist']);
   assert.equal(DEFAULT_CONFIG.enabled, true);
+  assert.equal(DEFAULT_CONFIG.mode, 'before');
   assert.equal(DEFAULT_CONFIG.cutoffDate, '2022-11-29');
   assert.equal(DEFAULT_CONFIG.tamperWarning, true);
   assert.deepEqual(DEFAULT_CONFIG.whitelist, []);
@@ -614,12 +616,14 @@ test('Test 7: storage.js validation, whitelist, config round-trip, and cross-fil
 
   const normalized = normalizeConfig({
     enabled: false,
+    mode: 'after',
     cutoffDate: '2021-06-15',
     tamperWarning: false,
     sites: { google: false },
     whitelist: ['https://Example.COM/test', 'example.com'],
   });
   assert.equal(normalized.enabled, false);
+  assert.equal(normalized.mode, 'after');
   assert.equal(normalized.cutoffDate, '2021-06-15');
   assert.equal(normalized.tamperWarning, false);
   assert.equal(normalized.sites.google, false);
@@ -628,18 +632,20 @@ test('Test 7: storage.js validation, whitelist, config round-trip, and cross-fil
 
   const exported = exportConfigPayload(normalized);
   assert.equal(exported.version, 1);
+  assert.equal(exported.mode, 'after');
   assert.equal(exported.tamperWarning, false);
   const reimported = validateImportedConfig(exported);
   assert.equal(reimported.ok, true);
   assert.deepEqual(reimported.config, {
     enabled: exported.enabled,
+    mode: exported.mode,
     cutoffDate: exported.cutoffDate,
     tamperWarning: exported.tamperWarning,
     sites: exported.sites,
     whitelist: exported.whitelist,
   });
 
-  // Backward compatibility: legacy config without tamperWarning defaults to true
+  // Backward compatibility: legacy config without mode/tamperWarning defaults cleanly
   const legacyImported = validateImportedConfig({
     version: 1,
     enabled: true,
@@ -648,12 +654,14 @@ test('Test 7: storage.js validation, whitelist, config round-trip, and cross-fil
     whitelist: [],
   });
   assert.equal(legacyImported.ok, true);
+  assert.equal(legacyImported.config.mode, 'before');
   assert.equal(legacyImported.config.tamperWarning, true);
 
   for (const badPayload of [
     null,
     'invalid',
     { enabled: 'yes', cutoffDate: '2022-11-30', sites: {}, whitelist: [] },
+    { enabled: true, mode: 'sideways', cutoffDate: '2022-11-29', sites: {}, whitelist: [] },
     { enabled: true, tamperWarning: 'yes', cutoffDate: '2022-11-29', sites: {}, whitelist: [] },
     { enabled: true, cutoffDate: '2022-02-31', sites: {}, whitelist: [] },
     { enabled: true, cutoffDate: '2022-11-30', sites: {}, whitelist: 'github.com' },
@@ -905,6 +913,15 @@ test('Test 9: Cross-browser packaging (Firefox AMO, Safari Xcode, icons, and run
     assert.equal(b.readUInt32BE(20), extraSize);
   }
 
+  for (const afterSize of [16, 32, 48, 128]) {
+    const p = path.join(ROOT_DIR, `icons/icon-after-${afterSize}.png`);
+    assert.ok(fs.existsSync(p), `Missing icons/icon-after-${afterSize}.png`);
+    const b = fs.readFileSync(p);
+    assert.deepEqual(b.subarray(0, 8), pngMagic, `Invalid PNG header on icon-after-${afterSize}.png`);
+    assert.equal(b.readUInt32BE(16), afterSize);
+    assert.equal(b.readUInt32BE(20), afterSize);
+  }
+
   // Build outputs verification
   const buildScript = path.join(ROOT_DIR, 'scripts/build.mjs');
   assert.ok(fs.existsSync(buildScript), 'Missing scripts/build.mjs');
@@ -936,4 +953,93 @@ test('Test 9: Cross-browser packaging (Firefox AMO, Safari Xcode, icons, and run
       fs.existsSync(path.join(ROOT_DIR, 'safari/Before AI/Before AI.xcodeproj/project.pbxproj')),
     'Missing Safari Xcode project'
   );
+});
+
+test('Test 10: After AI Easter egg mode (dates, 16 DNR rules + anti-loop, query rewrites, Reddit fallback)', () => {
+  const afterRange = getAfterDateRange('2022-11-29');
+  assert.equal(afterRange.start.iso, '2022-11-30');
+  assert.equal(afterRange.start.usDate, '11/30/2022');
+  assert.equal(afterRange.start.slashDate, '2022/11/30');
+  assert.equal(afterRange.start.epochDays, 19326);
+  assert.equal(afterRange.start.startUnixTs, 1669766400);
+  assert.equal(afterRange.afterYear, '2023');
+  assert.equal(afterRange.upper.iso, '2035-12-31');
+
+  const afterCfg = {
+    ...DEFAULT_CONFIG,
+    enabled: true,
+    mode: 'after',
+    cutoffDate: '2022-11-29',
+    whitelist: [],
+  };
+
+  const rules = buildDynamicRules(afterCfg);
+  assert.equal(rules.length, 32, 'Expected 16 redirect + 16 allow rules in after mode');
+
+  const redirectRules = rules.filter((r) => r.priority === 1 && r.action?.type === 'redirect');
+  const allowRules = rules.filter((r) => r.priority === 2 && r.action?.type === 'allow');
+
+  const sampleUrls = [
+    'https://www.google.com/search?q=llm',
+    'https://kagi.com/search?q=llm',
+    'https://www.bing.com/search?q=llm',
+    'https://duckduckgo.com/?q=llm',
+    'https://search.brave.com/search?q=llm',
+    'https://www.baidu.com/s?wd=llm',
+    'https://scholar.google.com/scholar?q=llm',
+    'https://www.semanticscholar.org/search?q=llm',
+    'https://arxiv.org/search/?query=llm',
+    'https://pubmed.ncbi.nlm.nih.gov/?term=llm',
+    'https://ieeexplore.ieee.org/search/searchresult.jsp?queryText=llm',
+    'https://dl.acm.org/action/doSearch?AllField=llm',
+    'https://link.springer.com/search?query=llm',
+    'https://www.jstor.org/action/doBasicSearch?Query=llm',
+    'https://openalex.org/works',
+    'https://hn.algolia.com/?q=llm',
+  ];
+
+  const paramMap = new Map();
+  for (const url of sampleUrls) {
+    const matched = redirectRules.filter((r) => new RegExp(r.condition.regexFilter, 'i').test(url));
+    assert.equal(matched.length, 1, `After mode URL ${url} must match 1 redirect rule`);
+    const rr = matched[0];
+    const params = rr.action.redirect.transform.queryTransform.addOrReplaceParams;
+    paramMap.set(rr.id, params);
+
+    const rewritten = simulateAddOrReplaceParams(url, params);
+    const pairedAllow = allowRules.find((r) => r.id === rr.id + 1);
+    assert.ok(pairedAllow, `Missing paired allow rule for redirect ${rr.id}`);
+    assert.ok(
+      new RegExp(pairedAllow.condition.regexFilter, 'i').test(rewritten),
+      `After mode rewritten URL ${rewritten} failed allow rule ${pairedAllow.condition.regexFilter}`
+    );
+  }
+
+  assert.equal(paramMap.get(11)?.[0]?.value, 'cdr:1,cd_min:11/30/2022');
+  assert.equal(paramMap.get(21)?.[0]?.key, 'from_date');
+  assert.equal(paramMap.get(21)?.[0]?.value, '2022-11-30');
+  assert.equal(paramMap.get(31)?.[0]?.value, 'ex1:%22ez5_19326_24105%22');
+  assert.equal(paramMap.get(71)?.[0]?.key, 'as_ylo');
+  assert.equal(paramMap.get(71)?.[0]?.value, '2023');
+  assert.equal(paramMap.get(151)?.[0]?.value, 'from_publication_date:2022-11-30');
+  assert.equal(paramMap.get(161)?.[1]?.key, 'dateStart');
+  assert.equal(paramMap.get(161)?.[1]?.value, '1669766400');
+
+  // Query rewrites in after mode
+  const ytAfter = rewriteQuerySiteUrl('https://www.youtube.com/results?search_query=%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD', afterCfg);
+  assert.equal(new URL(ytAfter).searchParams.get('search_query'), '人工智能 after:2022-11-30');
+  assert.equal(rewriteQuerySiteUrl(ytAfter, afterCfg), null, 'YouTube after: must not loop');
+
+  const ghAfter = rewriteQuerySiteUrl('https://github.com/search?q=agent', afterCfg);
+  assert.equal(new URL(ghAfter).searchParams.get('q'), 'agent created:>=2022-11-30');
+  assert.equal(rewriteQuerySiteUrl(ghAfter, afterCfg), null, 'GitHub created:>= must not loop');
+
+  const soAfter = rewriteQuerySiteUrl('https://stackoverflow.com/search?q=react', afterCfg);
+  assert.equal(new URL(soAfter).searchParams.get('q'), 'react created:2022-11-30..');
+  assert.equal(rewriteQuerySiteUrl(soAfter, afterCfg), null, 'StackOverflow created:.. must not loop');
+
+  // Reddit fallback in after mode
+  const redditAfter = buildRedditFallbackUrls('chatgpt', '2022-11-29', 'after');
+  assert.equal(new URL(redditAfter.googleUrl).searchParams.get('tbs'), 'cdr:1,cd_min:11/30/2022');
+  assert.equal(new URL(redditAfter.kagiUrl).searchParams.get('from_date'), '2022-11-30');
 });
