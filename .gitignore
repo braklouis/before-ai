@@ -12,3 +12,5 @@ safari/**/xcuserdata/
 *.xcarchive
 *.ipa
 *.pkg
+store-assets/
+
