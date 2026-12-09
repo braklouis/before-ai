@@ -690,7 +690,7 @@ input:focus-visible {
 }
 
 .footer {
-  padding: 8px 14px 10px;
+  padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--border);
   background: var(--bg);
 }
@@ -702,10 +702,34 @@ input:focus-visible {
   gap: 8px;
 }
 
-.footer-actions {
+.footer-actions,
+.footer-right {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
+}
+
+.lang-btn {
+  font-weight: 600;
+  border: 1px solid var(--border-strong);
+  padding: 2px 6px;
+}
+
+@media (pointer: coarse) {
+  body.app {
+    width: 100%;
+    font-size: 13.5px;
+  }
+
+  .date-input,
+  .text-input {
+    font-size: 16px;
+    height: 32px;
+  }
+
+  .btn-action {
+    min-height: 36px;
+  }
 }
 
 .footer-sep {

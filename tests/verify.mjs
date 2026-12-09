@@ -12,6 +12,7 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 
 const sitesMod = await import(new URL('../sites.js', import.meta.url).href);
 const storageMod = await import(new URL('../storage.js', import.meta.url).href);
+const i18nMod = await import(new URL('../i18n.js', import.meta.url).href);
 
 const {
   DEFAULT_CUTOFF_DATE,
@@ -44,6 +45,8 @@ const {
   exportConfigPayload,
 } = storageMod;
 
+const { MESSAGES, resolveLanguage, t, getGroupLabel, getSiteName } = i18nMod;
+
 function readJson(relPath) {
   const fullPath = path.join(ROOT_DIR, relPath);
   return JSON.parse(fs.readFileSync(fullPath, 'utf8'));
@@ -74,8 +77,8 @@ function hostMatchesPattern(host, pattern) {
 test('Test 1: manifest.json & icons integrity', () => {
   const manifest = readJson('manifest.json');
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(typeof manifest.name, 'string');
-  assert.ok(manifest.name.length > 0);
+  assert.equal(manifest.name, '__MSG_extName__');
+  assert.equal(manifest.default_locale, 'en');
   assert.equal(typeof manifest.version, 'string');
 
   const requiredPermissions = [
@@ -105,10 +108,25 @@ test('Test 1: manifest.json & icons integrity', () => {
     'kagi.com',
     'www.bing.com',
     'cn.bing.com',
+    'm.bing.com',
     'duckduckgo.com',
     'www.duckduckgo.com',
     'search.brave.com',
     'www.baidu.com',
+    'm.baidu.com',
+    'www.ecosia.org',
+    'ecosia.org',
+    'yandex.com',
+    'yandex.ru',
+    'ya.ru',
+    'search.yahoo.com',
+    'uk.search.yahoo.com',
+    'search.yahoo.co.jp',
+    'www.sogou.com',
+    'm.sogou.com',
+    'www.so.com',
+    'm.so.com',
+    'www.qwant.com',
     'scholar.google.com',
     'www.semanticscholar.org',
     'arxiv.org',
@@ -142,6 +160,10 @@ test('Test 1: manifest.json & icons integrity', () => {
     Array.isArray(manifest.content_scripts) &&
       manifest.content_scripts.some((cs) => Array.isArray(cs.js) && cs.js.includes('content-reddit.js')),
     'Missing content-reddit.js in content_scripts'
+  );
+  assert.ok(
+    manifest.content_scripts.some((cs) => Array.isArray(cs.js) && cs.js.includes('content-search-fallback.js')),
+    'Missing content-search-fallback.js in content_scripts'
   );
   assert.ok(
     manifest.content_scripts.some(
@@ -179,8 +201,9 @@ test('Test 1: manifest.json & icons integrity', () => {
 
 test('Test 2: formatDateParts for default and custom leap-year dates', () => {
   assert.equal(DEFAULT_CUTOFF_DATE, '2022-11-29');
-  assert.equal(SITES.length, 21);
-  assert.equal(ALL_SITE_IDS.length, 21);
+  assert.equal(SITES.length, 27);
+  assert.equal(ALL_SITE_IDS.length, 27);
+  assert.equal(SITES.filter((s) => s.group === 'search').length, 12);
   assert.equal(SITE_GROUPS.length, 3);
 
   const dDefault = formatDateParts('2022-11-29');
@@ -282,6 +305,7 @@ test('Test 3: buildDynamicRules for all 16 DNR sites, RE2 safety, whitelist, and
       urls: [
         'https://www.bing.com/search?q=%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD',
         'https://cn.bing.com/search?q=ai',
+        'https://m.bing.com/search?q=ai',
       ],
     },
     {
@@ -294,7 +318,10 @@ test('Test 3: buildDynamicRules for all 16 DNR sites, RE2 safety, whitelist, and
     },
     {
       site: 'baidu',
-      urls: ['https://www.baidu.com/s?wd=%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD'],
+      urls: [
+        'https://www.baidu.com/s?wd=%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD',
+        'https://m.baidu.com/s?word=%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD',
+      ],
     },
     {
       site: 'google_scholar',
@@ -479,6 +506,42 @@ test('Test 4: rewriteQuerySiteUrl for YouTube, GitHub, and StackOverflow', () =>
     }),
     null
   );
+
+  // Ecosia & Yandex (desktop + mobile iOS touch)
+  const ecosiaZh = rewriteQuerySiteUrl(
+    'https://www.ecosia.org/search?q=%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD',
+    cfg
+  );
+  assert.ok(ecosiaZh && ecosiaZh.includes('%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD'));
+  assert.equal(new URL(ecosiaZh).searchParams.get('q'), '人工智能 before:2022-11-29');
+  assert.equal(rewriteQuerySiteUrl(ecosiaZh, cfg), null, 'Ecosia must not loop');
+  assert.equal(
+    rewriteQuerySiteUrl('https://ecosia.org/search?q=rust', { ...cfg, whitelist: ['ecosia.org'] }),
+    null
+  );
+
+  const yandexDesktop = rewriteQuerySiteUrl(
+    'https://yandex.com/search/?text=%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD',
+    cfg
+  );
+  assert.ok(yandexDesktop && yandexDesktop.includes('%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD'));
+  assert.equal(
+    new URL(yandexDesktop).searchParams.get('text'),
+    '人工智能 date:19900101..20221129'
+  );
+  assert.equal(rewriteQuerySiteUrl(yandexDesktop, cfg), null, 'Yandex must not loop');
+
+  const yandexTouch = rewriteQuerySiteUrl(
+    'https://yandex.ru/search/touch/?text=transformer&lr=213',
+    cfg
+  );
+  assert.equal(new URL(yandexTouch).searchParams.get('text'), 'transformer date:19900101..20221129');
+  const yaRuTouch = rewriteQuerySiteUrl('https://ya.ru/search/touch/?text=llm', cfg);
+  assert.equal(new URL(yaRuTouch).searchParams.get('text'), 'llm date:19900101..20221129');
+  assert.equal(
+    rewriteQuerySiteUrl('https://yandex.ru/search/touch/?text=ai', { ...cfg, whitelist: ['yandex.ru'] }),
+    null
+  );
 });
 
 test('Test 5: Wikipedia helpers', () => {
@@ -584,13 +647,22 @@ test('Test 6: Wayback Machine & Reddit helpers', () => {
 
 test('Test 7: storage.js validation, whitelist, config round-trip, and cross-file syntax check', () => {
   assert.equal(CONFIG_VERSION, 1);
-  assert.deepEqual(STORAGE_KEYS, ['enabled', 'mode', 'cutoffDate', 'tamperWarning', 'sites', 'whitelist']);
+  assert.deepEqual(STORAGE_KEYS, [
+    'enabled',
+    'mode',
+    'language',
+    'cutoffDate',
+    'tamperWarning',
+    'sites',
+    'whitelist',
+  ]);
   assert.equal(DEFAULT_CONFIG.enabled, true);
   assert.equal(DEFAULT_CONFIG.mode, 'before');
+  assert.equal(DEFAULT_CONFIG.language, 'auto');
   assert.equal(DEFAULT_CONFIG.cutoffDate, '2022-11-29');
   assert.equal(DEFAULT_CONFIG.tamperWarning, true);
   assert.deepEqual(DEFAULT_CONFIG.whitelist, []);
-  assert.equal(Object.keys(DEFAULT_CONFIG.sites).length, 21);
+  assert.equal(Object.keys(DEFAULT_CONFIG.sites).length, 27);
 
   assert.equal(isValidCutoffDate('2022-11-30'), true);
   assert.equal(isValidCutoffDate('2020-02-29'), true);
@@ -617,6 +689,7 @@ test('Test 7: storage.js validation, whitelist, config round-trip, and cross-fil
   const normalized = normalizeConfig({
     enabled: false,
     mode: 'after',
+    language: 'en',
     cutoffDate: '2021-06-15',
     tamperWarning: false,
     sites: { google: false },
@@ -624,6 +697,7 @@ test('Test 7: storage.js validation, whitelist, config round-trip, and cross-fil
   });
   assert.equal(normalized.enabled, false);
   assert.equal(normalized.mode, 'after');
+  assert.equal(normalized.language, 'en');
   assert.equal(normalized.cutoffDate, '2021-06-15');
   assert.equal(normalized.tamperWarning, false);
   assert.equal(normalized.sites.google, false);
@@ -633,19 +707,21 @@ test('Test 7: storage.js validation, whitelist, config round-trip, and cross-fil
   const exported = exportConfigPayload(normalized);
   assert.equal(exported.version, 1);
   assert.equal(exported.mode, 'after');
+  assert.equal(exported.language, 'en');
   assert.equal(exported.tamperWarning, false);
   const reimported = validateImportedConfig(exported);
   assert.equal(reimported.ok, true);
   assert.deepEqual(reimported.config, {
     enabled: exported.enabled,
     mode: exported.mode,
+    language: exported.language,
     cutoffDate: exported.cutoffDate,
     tamperWarning: exported.tamperWarning,
     sites: exported.sites,
     whitelist: exported.whitelist,
   });
 
-  // Backward compatibility: legacy config without mode/tamperWarning defaults cleanly
+  // Backward compatibility: legacy config without mode/language/tamperWarning defaults cleanly
   const legacyImported = validateImportedConfig({
     version: 1,
     enabled: true,
@@ -655,6 +731,7 @@ test('Test 7: storage.js validation, whitelist, config round-trip, and cross-fil
   });
   assert.equal(legacyImported.ok, true);
   assert.equal(legacyImported.config.mode, 'before');
+  assert.equal(legacyImported.config.language, 'auto');
   assert.equal(legacyImported.config.tamperWarning, true);
 
   for (const badPayload of [
@@ -662,6 +739,7 @@ test('Test 7: storage.js validation, whitelist, config round-trip, and cross-fil
     'invalid',
     { enabled: 'yes', cutoffDate: '2022-11-30', sites: {}, whitelist: [] },
     { enabled: true, mode: 'sideways', cutoffDate: '2022-11-29', sites: {}, whitelist: [] },
+    { enabled: true, language: 'fr', cutoffDate: '2022-11-29', sites: {}, whitelist: [] },
     { enabled: true, tamperWarning: 'yes', cutoffDate: '2022-11-29', sites: {}, whitelist: [] },
     { enabled: true, cutoffDate: '2022-02-31', sites: {}, whitelist: [] },
     { enabled: true, cutoffDate: '2022-11-30', sites: {}, whitelist: 'github.com' },
@@ -672,7 +750,16 @@ test('Test 7: storage.js validation, whitelist, config round-trip, and cross-fil
     assert.equal(typeof res.error, 'string');
   }
 
-  for (const jsFile of ['sites.js', 'storage.js', 'background.js', 'content-reddit.js', 'content_detector.js', 'popup.js']) {
+  for (const jsFile of [
+    'sites.js',
+    'storage.js',
+    'i18n.js',
+    'background.js',
+    'content-reddit.js',
+    'content-search-fallback.js',
+    'content_detector.js',
+    'popup.js',
+  ]) {
     const fullPath = path.join(ROOT_DIR, jsFile);
     assert.ok(fs.existsSync(fullPath), `Missing JS file: ${jsFile}`);
     execFileSync(process.execPath, ['--check', fullPath], { stdio: 'pipe' });
@@ -736,7 +823,7 @@ test('Test 8: content_detector.js date extraction, skip rules, evaluation, and l
   const api = sandbox.__BEFORE_AI_DETECTOR_API__;
   assert.ok(api, 'Failed to load content_detector.js test API');
 
-  // Skip rules: Wayback, 6 SERPs, Wikipedia oldid; allow normal articles
+  // Skip rules: Wayback, all desktop/mobile SERPs, Wikipedia oldid; allow normal articles
   const skipUrls = [
     'https://web.archive.org/web/20221129235959/https://example.com',
     'https://www.google.com/search?q=test',
@@ -744,9 +831,17 @@ test('Test 8: content_detector.js date extraction, skip rules, evaluation, and l
     'https://kagi.com/search?q=test',
     'https://www.bing.com/search?q=test',
     'https://cn.bing.com/search?q=test',
+    'https://m.bing.com/search?q=test',
     'https://www.baidu.com/s?wd=test',
+    'https://m.baidu.com/s?word=test',
     'https://duckduckgo.com/?q=test',
     'https://search.brave.com/search?q=test',
+    'https://www.ecosia.org/search?q=test',
+    'https://yandex.ru/search/touch/?text=test',
+    'https://search.yahoo.com/search?p=test',
+    'https://m.sogou.com/web/searchList.jsp?keyword=test',
+    'https://m.so.com/s?q=test',
+    'https://www.qwant.com/?q=test',
     'https://en.wikipedia.org/w/index.php?title=Python&oldid=1124000000',
     'chrome://extensions',
   ];
@@ -861,6 +956,18 @@ test('Test 8: content_detector.js date extraction, skip rules, evaluation, and l
   assert.equal(
     postCutoffEval.message,
     '⚠️ Before AI：检测到此页面更新/发布于 2024-01-10（晚于 2022-11-29）'
+  );
+
+  const tamperedEvalEn = api.evaluatePageDates({
+    publishedDates: ['2021-05-01'],
+    modifiedDates: ['2025-03-02'],
+    cutoffDate: '2022-11-29',
+    lang: 'en',
+  });
+  assert.equal(tamperedEvalEn.triggered, true);
+  assert.equal(
+    tamperedEvalEn.message,
+    '⚠️ Before AI: Listed as published 2021-05-01, but modified 2025-03-02'
   );
 
   const cleanEval = api.evaluatePageDates({
@@ -1038,8 +1145,163 @@ test('Test 10: After AI Easter egg mode (dates, 16 DNR rules + anti-loop, query 
   assert.equal(new URL(soAfter).searchParams.get('q'), 'react created:2022-11-30..');
   assert.equal(rewriteQuerySiteUrl(soAfter, afterCfg), null, 'StackOverflow created:.. must not loop');
 
+  const ecosiaAfter = rewriteQuerySiteUrl('https://www.ecosia.org/search?q=agent', afterCfg);
+  assert.equal(new URL(ecosiaAfter).searchParams.get('q'), 'agent after:2022-11-30');
+  assert.equal(rewriteQuerySiteUrl(ecosiaAfter, afterCfg), null, 'Ecosia after: must not loop');
+
+  const yandexAfter = rewriteQuerySiteUrl('https://yandex.com/search/?text=agent', afterCfg);
+  assert.equal(new URL(yandexAfter).searchParams.get('text'), 'agent date:20221130..20351231');
+  assert.equal(rewriteQuerySiteUrl(yandexAfter, afterCfg), null, 'Yandex after date: must not loop');
+
   // Reddit fallback in after mode
   const redditAfter = buildRedditFallbackUrls('chatgpt', '2022-11-29', 'after');
   assert.equal(new URL(redditAfter.googleUrl).searchParams.get('tbs'), 'cdr:1,cd_min:11/30/2022');
   assert.equal(new URL(redditAfter.kagiUrl).searchParams.get('from_date'), '2022-11-30');
+});
+
+test('Test 11: Bilingual i18n (_locales, i18n.js parity, English README) & iOS Safari App Store packaging', () => {
+  const enLocale = readJson('_locales/en/messages.json');
+  const zhLocale = readJson('_locales/zh_CN/messages.json');
+  for (const key of ['extName', 'extDescription', 'cmdOpenWayback']) {
+    assert.ok(enLocale[key]?.message?.length > 0, `Missing _locales/en message: ${key}`);
+    assert.ok(zhLocale[key]?.message?.length > 0, `Missing _locales/zh_CN message: ${key}`);
+  }
+
+  // Exact key parity between EN and ZH UI dictionaries
+  const enKeys = Object.keys(MESSAGES.en).sort();
+  const zhKeys = Object.keys(MESSAGES.zh).sort();
+  assert.deepEqual(enKeys, zhKeys, 'i18n.js MESSAGES.en and MESSAGES.zh keys must match');
+
+  assert.equal(resolveLanguage('en'), 'en');
+  assert.equal(resolveLanguage('zh'), 'zh');
+  assert.equal(t('en', 'brandTitleBefore'), 'Before AI');
+  assert.equal(t('zh', 'statusRunning'), '运行中');
+  assert.equal(getGroupLabel('en', SITE_GROUPS[0]), 'Search Engines');
+  assert.equal(getSiteName('en', { id: 'baidu', name: '百度' }), 'Baidu');
+  assert.equal(getSiteName('zh', { id: 'baidu', name: '百度' }), '百度');
+  assert.equal(getSiteName('en', { id: 'sogou', name: '搜狗' }), 'Sogou');
+  assert.equal(getSiteName('en', { id: 'so360', name: '360搜索' }), '360 Search');
+
+  // README.md (English) & README.zh-CN.md
+  const readmeEn = fs.readFileSync(path.join(ROOT_DIR, 'README.md'), 'utf8');
+  const readmeZh = fs.readFileSync(path.join(ROOT_DIR, 'README.zh-CN.md'), 'utf8');
+  assert.ok(readmeEn.includes('README.zh-CN.md') && readmeEn.includes('27 Supported Sites'));
+  assert.ok(readmeZh.includes('README.md') && readmeZh.includes('支持的 27 个站点'));
+
+  // safari-overrides & generated Xcode project iOS App Store readiness
+  for (const rel of [
+    'safari-overrides/Main.html',
+    'safari-overrides/Style.css',
+    'safari-overrides/Script.js',
+    'safari-overrides/ViewController.swift',
+    'safari-overrides/PrivacyInfo.xcprivacy',
+  ]) {
+    assert.ok(fs.existsSync(path.join(ROOT_DIR, rel)), `Missing ${rel}`);
+  }
+
+  const iosInfoPlist = fs.readFileSync(path.join(ROOT_DIR, 'safari/Before AI/iOS (App)/Info.plist'), 'utf8');
+  const macInfoPlist = fs.readFileSync(path.join(ROOT_DIR, 'safari/Before AI/macOS (App)/Info.plist'), 'utf8');
+  assert.ok(iosInfoPlist.includes('ITSAppUsesNonExemptEncryption'), 'iOS Info.plist missing ITSAppUsesNonExemptEncryption');
+  assert.ok(macInfoPlist.includes('ITSAppUsesNonExemptEncryption'), 'macOS Info.plist missing ITSAppUsesNonExemptEncryption');
+
+  const appPrivacy = fs.readFileSync(
+    path.join(ROOT_DIR, 'safari/Before AI/Shared (App)/Resources/PrivacyInfo.xcprivacy'),
+    'utf8'
+  );
+  const extPrivacy = fs.readFileSync(
+    path.join(ROOT_DIR, 'safari/Before AI/Shared (Extension)/Resources/PrivacyInfo.xcprivacy'),
+    'utf8'
+  );
+  assert.ok(appPrivacy.includes('NSPrivacyTracking'));
+  assert.ok(extPrivacy.includes('NSPrivacyTracking'));
+
+  const xcprojText = fs.readFileSync(
+    path.join(ROOT_DIR, 'safari/Before AI/Before AI.xcodeproj/project.xcproj'),
+    'utf8'
+  );
+  assert.ok(xcprojText.includes('PrivacyInfo.xcprivacy'), 'project.xcproj must reference PrivacyInfo.xcprivacy');
+
+  const swiftVc = fs.readFileSync(path.join(ROOT_DIR, 'safari/Before AI/Shared (App)/ViewController.swift'), 'utf8');
+  assert.ok(swiftVc.includes('openSettingsURLString'), 'ViewController.swift missing iOS openSettingsURLString');
+  assert.ok(swiftVc.includes('isScrollEnabled = true'), 'ViewController.swift must enable iOS scroll');
+
+  // Dist packages must include _locales, i18n.js, and content-search-fallback.js
+  for (const target of ['chrome', 'firefox', 'safari-web-ext']) {
+    assert.ok(fs.existsSync(path.join(ROOT_DIR, `dist/${target}/i18n.js`)), `dist/${target} missing i18n.js`);
+    assert.ok(
+      fs.existsSync(path.join(ROOT_DIR, `dist/${target}/content-search-fallback.js`)),
+      `dist/${target} missing content-search-fallback.js`
+    );
+    assert.ok(
+      fs.existsSync(path.join(ROOT_DIR, `dist/${target}/_locales/en/messages.json`)),
+      `dist/${target} missing _locales/en`
+    );
+    assert.ok(
+      fs.existsSync(path.join(ROOT_DIR, `dist/${target}/_locales/zh_CN/messages.json`)),
+      `dist/${target} missing _locales/zh_CN`
+    );
+  }
+});
+
+test('Test 12: iOS Safari fallback search bar detection & URL generation (Yahoo, Sogou, 360, Qwant)', () => {
+  const source = fs.readFileSync(path.join(ROOT_DIR, 'content-search-fallback.js'), 'utf8');
+  const sandbox = {
+    __BEFORE_AI_SEARCH_FALLBACK_TEST__: true,
+    URL,
+    Date,
+    Number,
+    Array,
+    Object,
+    String,
+    Boolean,
+    RegExp,
+    Math,
+  };
+  vm.runInNewContext(source, sandbox, { filename: 'content-search-fallback.js' });
+  const api = sandbox.__BEFORE_AI_SEARCH_FALLBACK_API__;
+  assert.ok(api, 'Failed to load content-search-fallback.js test API');
+
+  const cases = [
+    ['https://search.yahoo.com/search?p=chatgpt', 'yahoo', 'chatgpt'],
+    ['https://uk.search.yahoo.com/search;_ylt=Awr?p=openai', 'yahoo', 'openai'],
+    ['https://search.yahoo.co.jp/search?p=%E4%BA%BA%E5%B7%A5%E7%9F%A5%E8%83%BD', 'yahoo', '人工知能'],
+    ['https://www.sogou.com/web?query=%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD', 'sogou', '人工智能'],
+    ['https://m.sogou.com/web/searchList.jsp?keyword=rust', 'sogou', 'rust'],
+    ['https://www.so.com/s?q=%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD', 'so360', '人工智能'],
+    ['https://m.so.com/s?q=iphone', 'so360', 'iphone'],
+    ['https://www.qwant.com/?q=privacy&t=web', 'qwant', 'privacy'],
+  ];
+  for (const [url, expectedId, expectedQuery] of cases) {
+    const res = api.detectFallbackSearchEngine(url);
+    assert.ok(res, `Expected fallback engine detection for ${url}`);
+    assert.equal(res.id, expectedId);
+    assert.equal(res.query, expectedQuery);
+  }
+  assert.equal(api.detectFallbackSearchEngine('https://www.qwant.com/'), null);
+  assert.equal(api.detectFallbackSearchEngine('https://search.yahoo.com/'), null);
+
+  // Chinese engine (sogou) in Before AI mode -> Baidu primary + Google + Bing
+  const sogouBefore = api.buildSearchFallbackTargets('sogou', '人工智能', '2022-11-29', 'before', 'zh');
+  assert.equal(sogouBefore.displayDate, '2022-11-29');
+  assert.equal(sogouBefore.engineName, '搜狗');
+  assert.equal(sogouBefore.targets.length, 3);
+  assert.equal(sogouBefore.targets[0].id, 'baidu');
+  assert.equal(sogouBefore.targets[0].primary, true);
+  assert.equal(
+    new URL(sogouBefore.targets[0].url).searchParams.get('gpc'),
+    'stf=946656000,1669766399|stftype=2'
+  );
+
+  // Global engine (yahoo) in After AI mode -> Google primary + DuckDuckGo + Bing
+  const yahooAfter = api.buildSearchFallbackTargets('yahoo', 'chatgpt', '2022-11-29', 'after', 'en');
+  assert.equal(yahooAfter.displayDate, '2022-11-30');
+  assert.equal(yahooAfter.targets[0].id, 'google');
+  assert.equal(new URL(yahooAfter.targets[0].url).searchParams.get('tbs'), 'cdr:1,cd_min:11/30/2022');
+  assert.equal(yahooAfter.targets[1].id, 'duckduckgo');
+  assert.equal(new URL(yahooAfter.targets[1].url).searchParams.get('df'), '2022-11-30..2035-12-31');
+  assert.equal(yahooAfter.targets[2].id, 'bing');
+  assert.equal(
+    new URL(yahooAfter.targets[2].url).searchParams.get('filters'),
+    'ex1:"ez5_19326_24105"'
+  );
 });

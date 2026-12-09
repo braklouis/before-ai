@@ -3,7 +3,23 @@
 
   const BANNER_ID = 'before-ai-tamper-banner';
   const DEFAULT_CUTOFF_DATE = '2022-11-29';
-  const STORAGE_KEYS = ['enabled', 'mode', 'cutoffDate', 'tamperWarning', 'whitelist'];
+  const STORAGE_KEYS = ['enabled', 'mode', 'language', 'cutoffDate', 'tamperWarning', 'whitelist'];
+
+  function resolveUiLang(setting) {
+    if (setting === 'en' || setting === 'zh') return setting;
+    let ui = '';
+    try {
+      if (typeof chrome !== 'undefined' && typeof chrome.i18n?.getUILanguage === 'function') {
+        ui = chrome.i18n.getUILanguage() || '';
+      }
+    } catch {
+      // ignore
+    }
+    if (!ui && typeof navigator !== 'undefined' && typeof navigator.language === 'string') {
+      ui = navigator.language;
+    }
+    return ui.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
   const MIN_VALID_TS = Date.UTC(1990, 0, 1, 0, 0, 0);
 
   const MODIFIED_META_KEYS = new Set([
@@ -90,23 +106,53 @@
       return true;
     }
 
-    // Skip Search Engine Result Pages (Google, Kagi, Bing, Baidu, DuckDuckGo, Brave Search)
+    // Skip Search Engine Result Pages (all supported desktop & mobile iOS Safari engines)
     if (/^(www\.)?google\.[a-z]{2,3}(\.[a-z]{2})?$/i.test(host) && /^\/search(\/|$)/.test(pathname)) {
       return true;
     }
     if (host === 'kagi.com' && /^\/search(\/|$)/.test(pathname)) {
       return true;
     }
-    if ((host === 'www.bing.com' || host === 'cn.bing.com') && /^\/search(\/|$)/.test(pathname)) {
+    if (
+      (host === 'www.bing.com' || host === 'cn.bing.com' || host === 'm.bing.com') &&
+      /^\/search(\/|$)/.test(pathname)
+    ) {
       return true;
     }
-    if (host === 'www.baidu.com' && /^\/s(\/|$)/.test(pathname)) {
+    if ((host === 'www.baidu.com' || host === 'm.baidu.com') && /^\/s(\/|$)/.test(pathname)) {
       return true;
     }
     if ((host === 'duckduckgo.com' || host === 'www.duckduckgo.com') && url.searchParams.has('q')) {
       return true;
     }
     if (host === 'search.brave.com' && /^\/search(\/|$)/.test(pathname)) {
+      return true;
+    }
+    if ((host === 'www.ecosia.org' || host === 'ecosia.org') && /^\/search(\/|$)/.test(pathname)) {
+      return true;
+    }
+    if (
+      /^(?:www\.|m\.)?(?:yandex\.(?:com|ru|by|kz|ua|com\.tr)|ya\.ru)$/.test(host) &&
+      /^\/search(?:\/touch)?(\/|$)/.test(pathname)
+    ) {
+      return true;
+    }
+    if (
+      (host === 'search.yahoo.com' || host.endsWith('.search.yahoo.com') || host === 'search.yahoo.co.jp') &&
+      /^\/search(?:[;/]|$)/.test(pathname)
+    ) {
+      return true;
+    }
+    if (
+      (host === 'www.sogou.com' || host === 'm.sogou.com' || host === 'wap.sogou.com') &&
+      (/^\/web(\/|$)/.test(pathname) || /^\/sogou(\/|$)/.test(pathname))
+    ) {
+      return true;
+    }
+    if ((host === 'www.so.com' || host === 'm.so.com') && /^\/s(\/|$)/.test(pathname)) {
+      return true;
+    }
+    if ((host === 'www.qwant.com' || host === 'qwant.com') && url.searchParams.has('q')) {
       return true;
     }
 
@@ -346,7 +392,7 @@
    * Evaluate extracted dates against cutoffDate and decide whether to show warning banner.
    * @param {{ modifiedDates: string[], publishedDates: string[], cutoffDate: string }} params
    */
-  function evaluatePageDates({ modifiedDates, publishedDates, cutoffDate }) {
+  function evaluatePageDates({ modifiedDates, publishedDates, cutoffDate, lang = 'zh' }) {
     const validCutoff = isValidCutoffDate(cutoffDate) ? cutoffDate.trim() : DEFAULT_CUTOFF_DATE;
 
     const sortedMod = Array.isArray(modifiedDates) ? [...modifiedDates].sort() : [];
@@ -367,11 +413,16 @@
       };
     }
 
+    const isEn = lang === 'en';
     let message;
     if (publishedDate && publishedDate <= validCutoff && modifiedDate && modifiedDate > validCutoff) {
-      message = `⚠️ Before AI：此页面标注发布于 ${publishedDate}，但实际修改于 ${modifiedDate}`;
+      message = isEn
+        ? `⚠️ Before AI: Listed as published ${publishedDate}, but modified ${modifiedDate}`
+        : `⚠️ Before AI：此页面标注发布于 ${publishedDate}，但实际修改于 ${modifiedDate}`;
     } else {
-      message = `⚠️ Before AI：检测到此页面更新/发布于 ${effectiveDate}（晚于 ${validCutoff}）`;
+      message = isEn
+        ? `⚠️ Before AI: Page updated/published ${effectiveDate} (after ${validCutoff})`
+        : `⚠️ Before AI：检测到此页面更新/发布于 ${effectiveDate}（晚于 ${validCutoff}）`;
     }
 
     return {
@@ -427,10 +478,11 @@
     }
   }
 
-  function renderBanner({ message, cutoffDate }) {
+  function renderBanner({ message, cutoffDate, lang = 'en' }) {
     if (typeof document === 'undefined') return;
     const rootTarget = document.body || document.documentElement;
     if (!rootTarget) return;
+    const isEn = lang !== 'zh';
 
     let host = document.getElementById(BANNER_ID);
     if (!host) {
@@ -553,7 +605,7 @@
     const waybackBtn = document.createElement('button');
     waybackBtn.type = 'button';
     waybackBtn.className = 'btn-primary';
-    waybackBtn.textContent = '查看历史快照';
+    waybackBtn.textContent = isEn ? 'View Snapshot' : '查看历史快照';
     waybackBtn.addEventListener('click', () => {
       const snapshotUrl = buildWaybackSnapshotUrl(location.href, cutoffDate);
       window.open(snapshotUrl, '_blank', 'noopener,noreferrer');
@@ -562,7 +614,7 @@
     const whitelistBtn = document.createElement('button');
     whitelistBtn.type = 'button';
     whitelistBtn.className = 'btn-secondary';
-    whitelistBtn.textContent = '豁免此站点';
+    whitelistBtn.textContent = isEn ? 'Exempt Site' : '豁免此站点';
     whitelistBtn.addEventListener('click', () => {
       whitelistBtn.disabled = true;
       removeBanner();
@@ -573,7 +625,7 @@
     closeBtn.type = 'button';
     closeBtn.className = 'btn-close';
     closeBtn.textContent = '×';
-    closeBtn.setAttribute('aria-label', '关闭提示');
+    closeBtn.setAttribute('aria-label', isEn ? 'Dismiss' : '关闭提示');
     closeBtn.addEventListener('click', () => {
       dismissedUrl = location.href;
       removeBanner();
@@ -613,6 +665,7 @@
 
     const enabled = typeof raw.enabled === 'boolean' ? raw.enabled : true;
     const mode = raw.mode === 'after' ? 'after' : 'before';
+    const lang = resolveUiLang(raw.language);
     const tamperWarning = typeof raw.tamperWarning === 'boolean' ? raw.tamperWarning : true;
     const cutoffDate = isValidCutoffDate(raw.cutoffDate) ? raw.cutoffDate.trim() : DEFAULT_CUTOFF_DATE;
     const whitelist = Array.isArray(raw.whitelist) ? raw.whitelist : [];
@@ -627,6 +680,7 @@
       modifiedDates: extracted.modifiedDates,
       publishedDates: extracted.publishedDates,
       cutoffDate,
+      lang,
     });
 
     if (!evaluation.triggered) {
@@ -637,6 +691,7 @@
     renderBanner({
       message: evaluation.message,
       cutoffDate: evaluation.cutoffDate,
+      lang,
     });
   }
 
@@ -659,7 +714,14 @@
   if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
     chrome.storage.onChanged.addListener((changes, areaName) => {
       if (areaName !== 'local') return;
-      if (changes.enabled || changes.mode || changes.tamperWarning || changes.cutoffDate || changes.whitelist) {
+      if (
+        changes.enabled ||
+        changes.mode ||
+        changes.language ||
+        changes.tamperWarning ||
+        changes.cutoffDate ||
+        changes.whitelist
+      ) {
         runDetector().catch(() => {});
       }
     });

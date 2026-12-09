@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Before AI</title>
+    <link rel="stylesheet" href="../Style.css">
+    <script src="../Script.js" defer></script>
+</head>
+<body>
+    <main class="shell">
+        <header class="hero">
+            <div class="hero-top">
+                <img class="app-icon" src="../Icon.png" width="76" height="76" alt="Before AI Icon">
+                <button type="button" id="lang-btn" class="lang-btn">中文</button>
+            </div>
+            <h1 id="hero-title">Before AI</h1>
+            <p id="hero-subtitle" class="subtitle">Lock your web search, academic lookup, Wikipedia, and snapshots to before ChatGPT (2022-11-29).</p>
+
+            <p class="platform-mac state-unknown" id="mac-unknown">You can turn on Before AI in Safari Settings → Extensions.</p>
+            <p class="platform-mac state-on" id="mac-on">Before AI is currently enabled in Safari.</p>
+            <p class="platform-mac state-off" id="mac-off">Before AI is currently off. Enable it in Safari Extensions.</p>
+
+            <div class="cta-row">
+                <button type="button" id="ios-settings-btn" class="platform-ios primary-btn">Open iOS Settings</button>
+                <button type="button" id="mac-prefs-btn" class="platform-mac open-preferences primary-btn">Open Safari Extensions Settings…</button>
+            </div>
+        </header>
+
+        <section class="card platform-ios" aria-label="iOS Setup Guide">
+            <h2 id="ios-guide-title">How to Enable on iPhone &amp; iPad</h2>
+            <ol class="steps">
+                <li id="ios-step-1">Open <strong>Settings</strong> → <strong>Apps</strong> → <strong>Safari</strong> → <strong>Extensions</strong> → <strong>Before AI</strong>.</li>
+                <li id="ios-step-2">Turn on <strong>Allow Extension</strong>.</li>
+                <li id="ios-step-3">Under Permissions, set websites to <strong>Allow</strong> (for search engines &amp; Wikipedia).</li>
+                <li id="ios-step-4">Open <strong>Safari</strong>, tap the <strong>Extensions icon</strong> in the address bar, and choose <strong>Before AI</strong> to set your cutoff date, exempt sites, or try the blue <strong>After AI</strong> mode.</li>
+            </ol>
+        </section>
+
+        <section class="card platform-mac" aria-label="macOS Setup Guide">
+            <h2 id="mac-guide-title">How to Enable on Mac</h2>
+            <ol class="steps">
+                <li id="mac-step-1">Click <strong>Open Safari Extensions Settings…</strong> above.</li>
+                <li id="mac-step-2">Check the box next to <strong>Before AI</strong>.</li>
+                <li id="mac-step-3">Allow site permissions when prompted, then click the <strong>Before AI</strong> toolbar icon in Safari.</li>
+            </ol>
+        </section>
+
+        <section class="card" aria-label="Key Features">
+            <h2 id="features-title">What It Locks</h2>
+            <ul class="features">
+                <li id="feat-1"><strong>12 Search Engines (All iOS Safari Engines)</strong>: Google, Bing, DuckDuckGo, Baidu, Ecosia, Yandex, Kagi, Brave + 1-tap switch bar on Yahoo, Sogou, 360 Search &amp; Qwant</li>
+                <li id="feat-2"><strong>9 Academic Databases</strong>: Google Scholar, Semantic Scholar, arXiv, PubMed, IEEE, ACM, Springer, JSTOR, OpenAlex</li>
+                <li id="feat-3"><strong>Wikipedia Time-Travel</strong>: Automatically loads the last revision before your cutoff date</li>
+                <li id="feat-4"><strong>Communities &amp; Wayback</strong>: YouTube, GitHub, StackOverflow, Reddit, Hacker News + 1-tap Wayback Machine snapshots</li>
+                <li id="feat-5"><strong>Tamper Warning &amp; After AI</strong>: Flags pages updated after your cutoff date, plus an optional blue After AI mode</li>
+            </ul>
+        </section>
+
+        <section class="card privacy-card" aria-label="Privacy">
+            <h2 id="privacy-title">100% Local &amp; Private</h2>
+            <p id="privacy-body" class="privacy-text">No accounts, no analytics, no remote tracking servers. All rules and settings stay strictly on your device.</p>
+        </section>
+    </main>
+</body>
+</html>

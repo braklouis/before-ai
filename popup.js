@@ -15,19 +15,26 @@ import {
   validateImportedConfig,
   exportConfigPayload,
 } from './storage.js';
+import { resolveLanguage, t, getGroupLabel, getSiteName } from './i18n.js';
 
 const el = {
   body: document.body,
   brandModeTrigger: document.getElementById('brand-mode-trigger'),
   brandTitle: document.getElementById('brand-title'),
+  masterSwitchLabel: document.getElementById('master-switch-label'),
   masterToggle: document.getElementById('master-toggle'),
   statusBadge: document.getElementById('status-badge'),
   statusSubtitle: document.getElementById('status-subtitle'),
   afterAiBanner: document.getElementById('after-ai-banner'),
+  afterBannerText: document.getElementById('after-banner-text'),
   exitAfterAiBtn: document.getElementById('exit-after-ai-btn'),
+  cutoffDateLabel: document.getElementById('cutoff-date-label'),
   cutoffDate: document.getElementById('cutoff-date'),
   resetDateBtn: document.getElementById('reset-date-btn'),
   dateError: document.getElementById('date-error'),
+  tamperWarningLabel: document.getElementById('tamper-warning-label'),
+  tamperWarningDesc: document.getElementById('tamper-warning-desc'),
+  tamperSwitchLabel: document.getElementById('tamper-switch-label'),
   tamperWarningToggle: document.getElementById('tamper-warning-toggle'),
   waybackBtn: document.getElementById('wayback-btn'),
   waybackBtnLabel: document.getElementById('wayback-btn-label'),
@@ -36,14 +43,17 @@ const el = {
   whitelistTabHost: document.getElementById('whitelist-tab-host'),
   tabActionNote: document.getElementById('tab-action-note'),
   siteGroups: document.getElementById('site-groups'),
+  whitelistSummaryTitle: document.getElementById('whitelist-summary-title'),
   whitelistCount: document.getElementById('whitelist-count'),
   whitelistForm: document.getElementById('whitelist-form'),
   whitelistInput: document.getElementById('whitelist-input'),
+  whitelistAddBtn: document.getElementById('whitelist-add-btn'),
   whitelistFeedback: document.getElementById('whitelist-feedback'),
   whitelistList: document.getElementById('whitelist-list'),
   exportBtn: document.getElementById('export-btn'),
   importBtn: document.getElementById('import-btn'),
   importFile: document.getElementById('import-file'),
+  langToggleBtn: document.getElementById('lang-toggle-btn'),
   modeToggleBtn: document.getElementById('mode-toggle-btn'),
   statusMessage: document.getElementById('status-message'),
 };
@@ -52,6 +62,10 @@ let currentConfig = null;
 let activeTab = null;
 let saveQueue = Promise.resolve();
 let statusTimer = null;
+
+function getLang() {
+  return resolveLanguage(currentConfig?.language);
+}
 
 function enqueueOperation(fn) {
   saveQueue = saveQueue.then(fn, fn);
@@ -62,7 +76,7 @@ async function sendRuntimeMessage(payload) {
   try {
     return await chrome.runtime.sendMessage(payload);
   } catch (err) {
-    return { ok: false, error: err?.message || '与后台通信失败' };
+    return { ok: false, error: err?.message || t(getLang(), 'errBridgeFailed') };
   }
 }
 
@@ -123,23 +137,54 @@ function getSafeCutoffYear(dateStr) {
   }
 }
 
+function renderStaticTexts(lang) {
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  el.brandModeTrigger.title = t(lang, 'brandTriggerTitle');
+  el.masterSwitchLabel.title = t(lang, 'masterSwitchTitle');
+  el.masterToggle.setAttribute('aria-label', t(lang, 'masterSwitchAria'));
+  el.afterBannerText.textContent = t(lang, 'afterBannerText');
+  el.exitAfterAiBtn.textContent = t(lang, 'exitAfterBtn');
+  el.cutoffDateLabel.textContent = t(lang, 'cutoffLabel');
+  el.resetDateBtn.textContent = t(lang, 'resetBtn');
+  el.resetDateBtn.title = t(lang, 'resetBtnTitle', { date: DEFAULT_CUTOFF_DATE });
+  el.tamperWarningLabel.textContent = t(lang, 'tamperLabel');
+  el.tamperWarningDesc.textContent = t(lang, 'tamperDesc');
+  el.tamperSwitchLabel.title = t(lang, 'tamperLabel');
+  el.tamperWarningToggle.setAttribute('aria-label', t(lang, 'tamperLabel'));
+  el.whitelistSummaryTitle.textContent = t(lang, 'whitelistSummary');
+  el.whitelistInput.placeholder = t(lang, 'whitelistPlaceholder');
+  el.whitelistAddBtn.textContent = t(lang, 'whitelistAdd');
+  el.exportBtn.textContent = t(lang, 'exportBtn');
+  el.importBtn.textContent = t(lang, 'importBtn');
+  el.langToggleBtn.textContent = t(lang, 'langBtnText');
+  el.langToggleBtn.title = t(lang, 'langBtnTitle');
+  el.modeToggleBtn.title = t(lang, 'modePillTitle');
+}
+
 function renderHeaderAndDate() {
   const { enabled, mode, cutoffDate, tamperWarning } = currentConfig;
+  const lang = getLang();
   const isAfter = mode === 'after';
+
+  renderStaticTexts(lang);
 
   el.body.classList.toggle('is-disabled', !enabled);
   el.body.classList.toggle('is-after-ai', isAfter);
   el.masterToggle.checked = Boolean(enabled);
   el.tamperWarningToggle.checked = tamperWarning !== false;
 
-  el.brandTitle.textContent = isAfter ? 'After AI' : 'Before AI';
-  el.statusBadge.textContent = !enabled ? '已暂停' : isAfter ? 'AI 彩蛋' : '运行中';
+  el.brandTitle.textContent = t(lang, isAfter ? 'brandTitleAfter' : 'brandTitleBefore');
+  el.statusBadge.textContent = !enabled
+    ? t(lang, 'statusPaused')
+    : isAfter
+      ? t(lang, 'statusAfterEgg')
+      : t(lang, 'statusRunning');
   el.statusSubtitle.textContent = isAfter
-    ? `${getAfterDateRange(cutoffDate).start.iso} 之后`
-    : `${cutoffDate} 之前`;
+    ? t(lang, 'subtitleAfter', { date: getAfterDateRange(cutoffDate).start.iso })
+    : t(lang, 'subtitleBefore', { date: cutoffDate });
 
   el.afterAiBanner.hidden = !isAfter;
-  el.modeToggleBtn.textContent = isAfter ? '↺ Before AI' : '✦ After AI';
+  el.modeToggleBtn.textContent = t(lang, isAfter ? 'modePillBefore' : 'modePillAfter');
   el.modeToggleBtn.classList.toggle('is-after', isAfter);
 
   if (el.cutoffDate.value !== cutoffDate) {
@@ -149,8 +194,9 @@ function renderHeaderAndDate() {
 }
 
 function renderTabActions() {
+  const lang = getLang();
   const year = getSafeCutoffYear(currentConfig.cutoffDate);
-  el.waybackBtnLabel.textContent = `用 ${year} 快照打开当前页`;
+  el.waybackBtnLabel.textContent = t(lang, 'waybackBtn', { year });
 
   const tabUrl = activeTab?.url || '';
   const parsedHttp = parseHttpTabUrl(tabUrl);
@@ -161,10 +207,10 @@ function renderTabActions() {
   if (!parsedHttp) {
     el.whitelistTabBtn.disabled = true;
     el.whitelistTabBtn.classList.remove('is-whitelisted');
-    el.whitelistTabLabel.textContent = '当前页面不支持站点豁免';
+    el.whitelistTabLabel.textContent = t(lang, 'whitelistUnsupported');
     el.whitelistTabHost.textContent = '';
     el.whitelistTabHost.hidden = true;
-    el.tabActionNote.textContent = '非普通网页标签页（如系统页或空白页）无法使用快照与豁免';
+    el.tabActionNote.textContent = t(lang, 'tabUnsupportedNote');
     el.tabActionNote.hidden = false;
     return;
   }
@@ -175,14 +221,16 @@ function renderTabActions() {
 
   el.whitelistTabBtn.disabled = false;
   el.whitelistTabBtn.classList.toggle('is-whitelisted', whitelisted);
-  el.whitelistTabLabel.textContent = whitelisted
-    ? `恢复此站点的 ${modeName}`
-    : `在此站点暂停 ${modeName}`;
+  el.whitelistTabLabel.textContent = t(
+    lang,
+    whitelisted ? 'whitelistResume' : 'whitelistPause',
+    { modeName }
+  );
   el.whitelistTabHost.textContent = hostname;
   el.whitelistTabHost.hidden = false;
 
   if (!waybackUrl) {
-    el.tabActionNote.textContent = '当前已在 Wayback Machine 快照页面';
+    el.tabActionNote.textContent = t(lang, 'tabAlreadyWayback');
     el.tabActionNote.hidden = false;
   } else {
     el.tabActionNote.textContent = '';
@@ -208,6 +256,7 @@ function buildSiteGroupsDom() {
 
     const title = document.createElement('h2');
     title.className = 'group-title';
+    title.dataset.groupTitle = group.id;
     title.textContent = group.label;
 
     const count = document.createElement('span');
@@ -243,6 +292,7 @@ function buildSiteGroupsDom() {
 
       const nameSpan = document.createElement('span');
       nameSpan.className = 'site-name';
+      nameSpan.dataset.siteName = site.id;
       nameSpan.textContent = site.name;
 
       label.append(checkbox, nameSpan);
@@ -257,18 +307,34 @@ function buildSiteGroupsDom() {
 }
 
 function renderGroups() {
+  const lang = getLang();
+
   for (const group of SITE_GROUPS) {
     const groupSites = SITES.filter((site) => site.group === group.id);
+    const groupLabel = getGroupLabel(lang, group);
     let enabledCount = 0;
+
+    const titleEl = el.siteGroups.querySelector(`[data-group-title="${group.id}"]`);
+    if (titleEl) {
+      titleEl.textContent = groupLabel;
+    }
 
     for (const site of groupSites) {
       const isEnabled = currentConfig.sites[site.id] !== false;
       if (isEnabled) enabledCount += 1;
 
+      const localizedName = getSiteName(lang, site);
       const checkbox = el.siteGroups.querySelector(`input[data-site-id="${site.id}"]`);
       const label = el.siteGroups.querySelector(`label[data-site-label="${site.id}"]`);
+      const nameSpan = el.siteGroups.querySelector(`[data-site-name="${site.id}"]`);
       if (checkbox) checkbox.checked = isEnabled;
-      if (label) label.classList.toggle('is-unchecked', !isEnabled);
+      if (label) {
+        label.classList.toggle('is-unchecked', !isEnabled);
+        label.title = localizedName;
+      }
+      if (nameSpan) {
+        nameSpan.textContent = localizedName;
+      }
     }
 
     const countEl = el.siteGroups.querySelector(`[data-group-count="${group.id}"]`);
@@ -279,13 +345,15 @@ function renderGroups() {
     const toggleBtn = el.siteGroups.querySelector(`[data-group-toggle="${group.id}"]`);
     if (toggleBtn) {
       const allEnabled = enabledCount === groupSites.length;
-      toggleBtn.textContent = allEnabled ? '取消' : '全选';
-      toggleBtn.setAttribute('aria-label', `${allEnabled ? '取消全选' : '全选'} ${group.label}`);
+      const btnText = t(lang, allEnabled ? 'groupClearAll' : 'groupSelectAll');
+      toggleBtn.textContent = btnText;
+      toggleBtn.setAttribute('aria-label', `${btnText} ${groupLabel}`);
     }
   }
 }
 
 function renderWhitelist() {
+  const lang = getLang();
   const whitelist = currentConfig.whitelist || [];
   el.whitelistCount.textContent = String(whitelist.length);
 
@@ -293,7 +361,7 @@ function renderWhitelist() {
   if (whitelist.length === 0) {
     const empty = document.createElement('li');
     empty.className = 'whitelist-empty';
-    empty.textContent = '暂无豁免站点';
+    empty.textContent = t(lang, 'whitelistEmpty');
     fragment.appendChild(empty);
   } else {
     for (const domain of whitelist) {
@@ -305,12 +373,13 @@ function renderWhitelist() {
       domainSpan.textContent = domain;
       domainSpan.title = domain;
 
+      const removeTitle = t(lang, 'whitelistRemoveTitle', { domain });
       const removeBtn = document.createElement('button');
       removeBtn.type = 'button';
       removeBtn.className = 'whitelist-remove';
       removeBtn.textContent = '×';
-      removeBtn.setAttribute('aria-label', `移除 ${domain}`);
-      removeBtn.title = `移除 ${domain}`;
+      removeBtn.setAttribute('aria-label', removeTitle);
+      removeBtn.title = removeTitle;
       removeBtn.addEventListener('click', () => handleRemoveWhitelist(domain));
 
       item.append(domainSpan, removeBtn);
@@ -334,7 +403,7 @@ async function persistAndSync(partial) {
     currentConfig = await saveConfig(partial);
     const res = await sendRuntimeMessage({ type: 'SYNC_CONFIG' });
     if (res && res.ok === false && res.error) {
-      showStatusMessage(`同步规则失败：${res.error}`, 'error');
+      showStatusMessage(t(getLang(), 'statusSyncError', { error: res.error }), 'error');
     }
     renderAll();
     return currentConfig;
@@ -360,11 +429,17 @@ async function handleModeSwitch(targetMode) {
   renderAll();
   await persistAndSync({ mode: nextMode });
   showStatusMessage(
-    nextMode === 'after'
-      ? '✦ After AI 彩蛋已开启：只看 AI 时代之后'
-      : '已切换回 Before AI 怀旧时间锁',
+    t(getLang(), nextMode === 'after' ? 'statusModeAfter' : 'statusModeBefore'),
     'success'
   );
+}
+
+async function handleLanguageToggle() {
+  const currentLang = getLang();
+  const nextLang = currentLang === 'zh' ? 'en' : 'zh';
+  currentConfig = { ...currentConfig, language: nextLang };
+  renderAll();
+  await persistAndSync({ language: nextLang });
 }
 
 async function handleTamperWarningToggle() {
@@ -377,7 +452,7 @@ async function handleTamperWarningToggle() {
 async function handleDateChange() {
   const raw = el.cutoffDate.value;
   if (!isValidCutoffDate(raw)) {
-    showInlineFeedback(el.dateError, '请输入 1990-01-01 至 2099-12-31 的有效日期', 'error');
+    showInlineFeedback(el.dateError, t(getLang(), 'dateError'), 'error');
     return;
   }
   showInlineFeedback(el.dateError, '');
@@ -408,7 +483,7 @@ async function handleWaybackClick() {
   });
   if (res && res.ok === false) {
     el.waybackBtn.disabled = false;
-    showStatusMessage(res.error || '无法打开 Wayback 快照', 'error');
+    showStatusMessage(res.error || t(getLang(), 'statusWaybackError'), 'error');
     return;
   }
   window.close();
@@ -426,7 +501,7 @@ async function handleToggleCurrentSiteWhitelist() {
 
   if (!res || res.ok === false) {
     renderTabActions();
-    showStatusMessage(res?.error || '切换当前站点状态失败', 'error');
+    showStatusMessage(res?.error || t(getLang(), 'statusWhitelistToggleError'), 'error');
     return;
   }
 
@@ -436,11 +511,13 @@ async function handleToggleCurrentSiteWhitelist() {
     currentConfig = await loadConfig();
   }
   renderAll();
+  const modeName = currentConfig.mode === 'after' ? 'After AI' : 'Before AI';
   showStatusMessage(
-    res.whitelisted
-      ? `已在 ${res.hostname || '当前站点'} 暂停 Before AI`
-      : `已恢复 ${res.hostname || '当前站点'} 的 Before AI`,
-    'success',
+    t(getLang(), res.whitelisted ? 'statusSitePaused' : 'statusSiteResumed', {
+      modeName,
+      host: res.hostname || '',
+    }),
+    'success'
   );
 }
 
@@ -467,16 +544,21 @@ async function handleGroupToggle(groupId) {
 
 async function handleAddWhitelist(event) {
   event.preventDefault();
+  const lang = getLang();
   const normalized = normalizeDomain(el.whitelistInput.value);
   if (!normalized) {
-    showInlineFeedback(el.whitelistFeedback, '请输入有效域名（例如 example.com）', 'error');
+    showInlineFeedback(el.whitelistFeedback, t(lang, 'whitelistInvalidDomain'), 'error');
     return;
   }
 
   const existing = currentConfig.whitelist || [];
   if (existing.includes(normalized)) {
     el.whitelistInput.value = '';
-    showInlineFeedback(el.whitelistFeedback, `${normalized} 已在豁免列表中`, 'success');
+    showInlineFeedback(
+      el.whitelistFeedback,
+      t(lang, 'whitelistAlreadyExists', { domain: normalized }),
+      'success'
+    );
     return;
   }
 
@@ -513,7 +595,7 @@ function handleExportConfig() {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 
-  showStatusMessage('已导出配置 before-ai-config.json', 'success');
+  showStatusMessage(t(getLang(), 'statusExported'), 'success');
 }
 
 async function handleImportFileChange(event) {
@@ -527,13 +609,16 @@ async function handleImportFileChange(event) {
     const text = await file.text();
     parsed = JSON.parse(text);
   } catch {
-    showStatusMessage('导入失败：JSON 文件格式无效', 'error');
+    showStatusMessage(t(getLang(), 'statusImportBadJson'), 'error');
     return;
   }
 
   const validation = validateImportedConfig(parsed);
   if (!validation.ok) {
-    showStatusMessage(`导入失败：${validation.error || '配置结构无效'}`, 'error');
+    showStatusMessage(
+      t(getLang(), 'statusImportInvalid', { error: validation.error || 'Invalid schema' }),
+      'error'
+    );
     return;
   }
 
@@ -541,9 +626,9 @@ async function handleImportFileChange(event) {
     currentConfig = await saveConfig(validation.config);
     const res = await sendRuntimeMessage({ type: 'SYNC_CONFIG' });
     if (res && res.ok === false && res.error) {
-      showStatusMessage(`配置已导入，但后台同步失败：${res.error}`, 'error');
+      showStatusMessage(t(getLang(), 'statusImportedSyncError', { error: res.error }), 'error');
     } else {
-      showStatusMessage('配置已导入并生效', 'success');
+      showStatusMessage(t(getLang(), 'statusImported'), 'success');
     }
     showInlineFeedback(el.dateError, '');
     showInlineFeedback(el.whitelistFeedback, '');
@@ -555,6 +640,7 @@ function bindEvents() {
   el.brandModeTrigger.addEventListener('click', () => handleModeSwitch());
   el.modeToggleBtn.addEventListener('click', () => handleModeSwitch());
   el.exitAfterAiBtn.addEventListener('click', () => handleModeSwitch('before'));
+  el.langToggleBtn.addEventListener('click', handleLanguageToggle);
   el.masterToggle.addEventListener('change', handleMasterToggle);
   el.tamperWarningToggle.addEventListener('change', handleTamperWarningToggle);
   el.cutoffDate.addEventListener('change', handleDateChange);
@@ -585,6 +671,9 @@ async function init() {
 
 document.addEventListener('DOMContentLoaded', () => {
   init().catch((err) => {
-    showStatusMessage(`初始化失败：${err?.message || '未知错误'}`, 'error');
+    showStatusMessage(
+      t(getLang(), 'statusInitError', { error: err?.message || 'Unknown error' }),
+      'error'
+    );
   });
 });

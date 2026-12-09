@@ -11,13 +11,19 @@ export const SITE_GROUPS = [
 ];
 
 export const SITES = [
-  // 搜索引擎 (6)
+  // 搜索引擎 (12)
   { id: 'google', name: 'Google', group: 'search', mode: 'dnr' },
   { id: 'kagi', name: 'Kagi', group: 'search', mode: 'dnr' },
   { id: 'bing', name: 'Bing', group: 'search', mode: 'dnr' },
   { id: 'duckduckgo', name: 'DuckDuckGo', group: 'search', mode: 'dnr' },
   { id: 'brave', name: 'Brave Search', group: 'search', mode: 'dnr' },
   { id: 'baidu', name: '百度', group: 'search', mode: 'dnr' },
+  { id: 'ecosia', name: 'Ecosia', group: 'search', mode: 'query' },
+  { id: 'yandex', name: 'Yandex', group: 'search', mode: 'query' },
+  { id: 'yahoo', name: 'Yahoo', group: 'search', mode: 'fallback' },
+  { id: 'sogou', name: '搜狗', group: 'search', mode: 'fallback' },
+  { id: 'so360', name: '360搜索', group: 'search', mode: 'fallback' },
+  { id: 'qwant', name: 'Qwant', group: 'search', mode: 'fallback' },
 
   // 学术论文 (9)
   { id: 'google_scholar', name: 'Google Scholar', group: 'academic', mode: 'dnr' },
@@ -224,8 +230,8 @@ const DNR_SITE_SPECS = [
   },
   {
     id: 'bing',
-    matchRegex: '^https?://(www|cn)\\.bing\\.com/search\\?([^#]*&)?q=',
-    allowRegex: '^https?://(www|cn)\\.bing\\.com/search\\?([^#]*&)?filters=',
+    matchRegex: '^https?://(www|cn|m)\\.bing\\.com/search\\?([^#]*&)?q=',
+    allowRegex: '^https?://(www|cn|m)\\.bing\\.com/search\\?([^#]*&)?filters=',
     getParams: (d, mode, after) => [
       {
         key: 'filters',
@@ -260,8 +266,8 @@ const DNR_SITE_SPECS = [
   },
   {
     id: 'baidu',
-    matchRegex: '^https?://www\\.baidu\\.com/s\\?',
-    allowRegex: '^https?://www\\.baidu\\.com/s\\?([^#]*&)?gpc=',
+    matchRegex: '^https?://(www|m)\\.baidu\\.com/s\\?',
+    allowRegex: '^https?://(www|m)\\.baidu\\.com/s\\?([^#]*&)?gpc=',
     getParams: (d, mode, after) => [
       {
         key: 'gpc',
@@ -474,7 +480,7 @@ export function buildDynamicRules(config) {
 }
 
 /**
- * Rewrite search query URLs for YouTube, GitHub, and StackOverflow by appending a cutoff operator.
+ * Rewrite search query URLs for Ecosia, Yandex, YouTube, GitHub, and StackOverflow by appending a cutoff operator.
  */
 export function rewriteQuerySiteUrl(urlString, config) {
   if (!config || !config.enabled) {
@@ -500,7 +506,37 @@ export function rewriteQuerySiteUrl(urlString, config) {
   const mode = config.mode === 'after' ? 'after' : 'before';
   const sites = config.sites || {};
   const d = formatDateParts(config.cutoffDate);
-  const afterStart = mode === 'after' ? getAfterDateRange(config.cutoffDate).start : null;
+  const afterRange = mode === 'after' ? getAfterDateRange(config.cutoffDate) : null;
+  const afterStart = afterRange ? afterRange.start : null;
+
+  if (
+    (hostname === 'www.ecosia.org' || hostname === 'ecosia.org') &&
+    (url.pathname === '/search' || url.pathname === '/search/')
+  ) {
+    if (!sites.ecosia) return null;
+    const raw = url.searchParams.get('q');
+    if (!raw || !raw.trim()) return null;
+    if (/(^|\s)(before|after):/i.test(raw)) return null;
+    const operator = mode === 'after' ? `after:${afterStart.iso}` : `before:${d.iso}`;
+    url.searchParams.set('q', `${raw.trim()} ${operator}`);
+    return url.toString();
+  }
+
+  if (
+    /^(?:www\.|m\.)?(?:yandex\.(?:com|ru|by|kz|ua|com\.tr)|ya\.ru)$/.test(hostname) &&
+    /^\/search(?:\/touch)?\/?$/.test(url.pathname)
+  ) {
+    if (!sites.yandex) return null;
+    const raw = url.searchParams.get('text');
+    if (!raw || !raw.trim()) return null;
+    if (/(^|\s)date:/i.test(raw)) return null;
+    const operator =
+      mode === 'after'
+        ? `date:${afterRange.start.yyyy}${afterRange.start.mm}${afterRange.start.dd}..${afterRange.upper.yyyy}1231`
+        : `date:19900101..${d.yyyy}${d.mm}${d.dd}`;
+    url.searchParams.set('text', `${raw.trim()} ${operator}`);
+    return url.toString();
+  }
 
   if (
     (hostname === 'www.youtube.com' || hostname === 'm.youtube.com') &&
@@ -742,4 +778,61 @@ export function isRedditSearchUrl(urlString) {
     (hostname === 'www.reddit.com' || hostname === 'old.reddit.com') &&
     url.pathname.startsWith('/search')
   );
+}
+
+/**
+ * Detect search engines without native URL/query date filters (Yahoo, Sogou, 360 Search, Qwant).
+ * Returns { id, query } when on a search results URL with a non-empty query, otherwise null.
+ */
+export function detectFallbackSearchEngine(urlString) {
+  let url;
+  try {
+    url = new URL(urlString);
+  } catch {
+    return null;
+  }
+
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return null;
+  }
+
+  const hostname = url.hostname.toLowerCase();
+  const pathname = url.pathname;
+  const sp = url.searchParams;
+
+  if (
+    (hostname === 'search.yahoo.com' ||
+      hostname.endsWith('.search.yahoo.com') ||
+      hostname === 'search.yahoo.co.jp') &&
+    /^\/search(?:[;/]|$)/.test(pathname)
+  ) {
+    const q = (sp.get('p') || '').trim();
+    return q ? { id: 'yahoo', query: q } : null;
+  }
+
+  if (
+    (hostname === 'www.sogou.com' || hostname === 'm.sogou.com' || hostname === 'wap.sogou.com') &&
+    (/^\/web(?:\/|$)/.test(pathname) || /^\/sogou(?:\/|$)/.test(pathname))
+  ) {
+    const q = (sp.get('query') || sp.get('keyword') || '').trim();
+    return q ? { id: 'sogou', query: q } : null;
+  }
+
+  if (
+    (hostname === 'www.so.com' || hostname === 'm.so.com') &&
+    /^\/s(?:\/|$)/.test(pathname)
+  ) {
+    const q = (sp.get('q') || '').trim();
+    return q ? { id: 'so360', query: q } : null;
+  }
+
+  if (
+    (hostname === 'www.qwant.com' || hostname === 'qwant.com') &&
+    (pathname === '/' || /^\/web(?:\/|$)/.test(pathname))
+  ) {
+    const q = (sp.get('q') || '').trim();
+    return q ? { id: 'qwant', query: q } : null;
+  }
+
+  return null;
 }

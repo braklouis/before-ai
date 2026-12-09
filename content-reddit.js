@@ -3,7 +3,23 @@
 
   const BAR_ID = 'before-ai-reddit-bar';
   const DEFAULT_CUTOFF_DATE = '2022-11-29';
-  const STORAGE_KEYS = ['enabled', 'mode', 'cutoffDate', 'sites', 'whitelist'];
+  const STORAGE_KEYS = ['enabled', 'mode', 'language', 'cutoffDate', 'sites', 'whitelist'];
+
+  function resolveUiLang(setting) {
+    if (setting === 'en' || setting === 'zh') return setting;
+    let ui = '';
+    try {
+      if (typeof chrome !== 'undefined' && typeof chrome.i18n?.getUILanguage === 'function') {
+        ui = chrome.i18n.getUILanguage() || '';
+      }
+    } catch {
+      // ignore
+    }
+    if (!ui && typeof navigator !== 'undefined' && typeof navigator.language === 'string') {
+      ui = navigator.language;
+    }
+    return ui.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
 
   if (typeof window.__beforeAiRedditRender === 'function') {
     window.__beforeAiRedditRender();
@@ -125,11 +141,12 @@
    * @param {string} cutoffDate
    * @param {string} query
    */
-  function mountOrUpdateBar(cutoffDate, query, mode) {
+  function mountOrUpdateBar(cutoffDate, query, mode, lang) {
     const targetParent = document.body || document.documentElement;
     if (!targetParent) return;
 
     const isAfter = mode === 'after';
+    const isZh = lang === 'zh';
     const { googleUrl, kagiUrl, displayDate } = buildFallbackUrls(query, cutoffDate, mode);
 
     let host = document.getElementById(BAR_ID);
@@ -285,15 +302,23 @@
     dot.className = 'dot';
     const label = document.createElement('span');
     label.textContent = isAfter
-      ? `After AI · ${displayDate} 之后`
-      : `Before AI · ${displayDate} 之前`;
+      ? isZh
+        ? `After AI · ${displayDate} 之后`
+        : `After AI · From ${displayDate}`
+      : isZh
+        ? `Before AI · ${displayDate} 之前`
+        : `Before AI · Before ${displayDate}`;
     badge.append(dot, label);
 
     const hint = document.createElement('span');
     hint.className = 'hint';
     hint.textContent = isAfter
-      ? 'Reddit 原生搜索无自定义起止日期，可一键检索 AI 时代之后的讨论'
-      : 'Reddit 原生搜索无截止日期筛选，可一键通过外部搜索引擎检索历史讨论';
+      ? isZh
+        ? 'Reddit 原生搜索无自定义起止日期，可一键检索 AI 时代之后的讨论'
+        : 'Reddit search lacks date range filters; search post-AI discussions via:'
+      : isZh
+        ? 'Reddit 原生搜索无截止日期筛选，可一键通过外部搜索引擎检索历史讨论'
+        : 'Reddit search lacks date cutoff filters; search historical threads via:';
 
     left.append(badge, hint);
 
@@ -305,19 +330,27 @@
     googleBtn.href = googleUrl;
     googleBtn.target = '_blank';
     googleBtn.rel = 'noopener noreferrer';
-    googleBtn.textContent = isAfter ? '用 Google 搜索新贴' : '用 Google 搜索旧贴';
+    googleBtn.textContent = isZh
+      ? isAfter
+        ? '用 Google 搜索新贴'
+        : '用 Google 搜索旧贴'
+      : 'Search Google';
 
     const kagiBtn = document.createElement('a');
     kagiBtn.className = 'btn';
     kagiBtn.href = kagiUrl;
     kagiBtn.target = '_blank';
     kagiBtn.rel = 'noopener noreferrer';
-    kagiBtn.textContent = isAfter ? '用 Kagi 搜索新贴' : '用 Kagi 搜索旧贴';
+    kagiBtn.textContent = isZh
+      ? isAfter
+        ? '用 Kagi 搜索新贴'
+        : '用 Kagi 搜索旧贴'
+      : 'Search Kagi';
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'close';
-    closeBtn.setAttribute('aria-label', '关闭快捷栏');
+    closeBtn.setAttribute('aria-label', isZh ? '关闭快捷栏' : 'Dismiss bar');
     closeBtn.textContent = '×';
     closeBtn.addEventListener('click', () => {
       dismissedUrl = location.href;
@@ -351,6 +384,7 @@
 
     const enabled = data.enabled !== false;
     const mode = data.mode === 'after' ? 'after' : 'before';
+    const lang = resolveUiLang(data.language);
     const redditEnabled = data.sites?.reddit !== false;
     const cutoffDate = resolveCutoffDate(data.cutoffDate);
     const whitelist = Array.isArray(data.whitelist) ? data.whitelist : [];
@@ -365,7 +399,7 @@
       return;
     }
 
-    mountOrUpdateBar(cutoffDate, readSearchQuery(), mode);
+    mountOrUpdateBar(cutoffDate, readSearchQuery(), mode, lang);
   }
 
   window.__beforeAiRedditRender = function () {

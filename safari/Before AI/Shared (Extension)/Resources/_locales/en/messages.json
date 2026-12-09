@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Before AI"
+  },
+  "extDescription": {
+    "message": "Lock search, academic lookup, Wikipedia, and web snapshots to before ChatGPT (2022-11-29). Includes an After AI mode."
+  },
+  "cmdOpenWayback": {
+    "message": "Open current page in Wayback Machine snapshot"
+  }
+}

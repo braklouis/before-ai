@@ -8,6 +8,7 @@ import {
   stripWikipediaOldid,
   buildWaybackUrl,
   isRedditSearchUrl,
+  detectFallbackSearchEngine,
 } from './sites.js';
 import {
   loadConfig,
@@ -16,6 +17,7 @@ import {
   isHostWhitelisted,
   findMatchingWhitelistEntry,
 } from './storage.js';
+import { resolveLanguage, t } from './i18n.js';
 
 const CONTEXT_MENU_PAGE_ID = 'before-ai-wayback-page';
 const CONTEXT_MENU_LINK_ID = 'before-ai-wayback-link';
@@ -30,6 +32,9 @@ const pendingWikiBanners = new Map();
 
 /** @type {Set<number>} */
 const redditBarTabIds = new Set();
+
+/** @type {Set<number>} */
+const searchFallbackTabIds = new Set();
 
 let syncChain = Promise.resolve();
 
@@ -69,18 +74,18 @@ function createContextMenu(createProperties) {
  * @param {string} year
  * @returns {Promise<void>}
  */
-async function syncContextMenus(year) {
+async function syncContextMenus(year, lang = 'en') {
   if (!chrome.contextMenus?.removeAll || !chrome.contextMenus?.create) return;
   await removeAllContextMenus();
   await createContextMenu({
     id: CONTEXT_MENU_PAGE_ID,
     contexts: ['page'],
-    title: `用 Before AI 打开当前网页（${year} 快照）`,
+    title: t(lang, 'ctxMenuPage', { year }),
   });
   await createContextMenu({
     id: CONTEXT_MENU_LINK_ID,
     contexts: ['link'],
-    title: `用 Before AI 打开此链接（${year} 快照）`,
+    title: t(lang, 'ctxMenuLink', { year }),
   });
 }
 
@@ -159,7 +164,8 @@ async function runSync() {
 
   await syncActionState(Boolean(config.enabled), config.mode);
   const { yyyy } = formatDateParts(config.cutoffDate);
-  await syncContextMenus(yyyy);
+  const lang = resolveLanguage(config.language);
+  await syncContextMenus(yyyy, lang);
 
   return config;
 }
@@ -184,10 +190,10 @@ function syncAll() {
  * @param {string} cutoffDate
  * @returns {Promise<{ ok: boolean, waybackUrl?: string, error?: string }>}
  */
-async function openWaybackForUrl(urlString, tabIndex, cutoffDate) {
+async function openWaybackForUrl(urlString, tabIndex, cutoffDate, lang = 'en') {
   const waybackUrl = buildWaybackUrl(urlString, cutoffDate);
   if (!waybackUrl) {
-    return { ok: false, error: '当前页面不支持快照跳转' };
+    return { ok: false, error: t(lang, 'errWaybackUnsupported') };
   }
 
   /** @type {chrome.tabs.CreateProperties} */
@@ -260,7 +266,7 @@ function extractWikiRevisionId(data) {
  * Executed inside the target tab via chrome.scripting.executeScript.
  * @param {string} cutoffDate
  */
-function injectWikiBanner(cutoffDate) {
+function injectWikiBanner(bannerText) {
   const BANNER_ID = 'before-ai-wiki-banner';
   if (document.getElementById(BANNER_ID)) return;
 
@@ -331,12 +337,12 @@ function injectWikiBanner(cutoffDate) {
 
   const text = document.createElement('span');
   text.className = 'text';
-  text.textContent = `Before AI：此词条创建于 ${cutoffDate} 之后`;
+  text.textContent = bannerText;
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'close';
-  closeBtn.setAttribute('aria-label', '关闭提示');
+  closeBtn.setAttribute('aria-label', 'Close');
   closeBtn.textContent = '×';
   closeBtn.addEventListener('click', () => {
     host.remove();
@@ -380,12 +386,13 @@ async function getMatchingWikiTab(tabId, parsed) {
  * @param {number} tabId
  * @param {string} cutoffDate
  */
-async function showWikiBannerInTab(tabId, cutoffDate) {
+async function showWikiBannerInTab(tabId, cutoffDate, lang = 'en') {
+  const bannerText = t(lang, 'wikiBannerAfterCutoff', { date: cutoffDate });
   try {
     await chrome.scripting.executeScript({
       target: { tabId },
       func: injectWikiBanner,
-      args: [cutoffDate],
+      args: [bannerText],
     });
   } catch (err) {
     console.warn('[Before AI] Failed to inject Wikipedia banner:', err);
@@ -398,8 +405,9 @@ async function showWikiBannerInTab(tabId, cutoffDate) {
  * @param {string} originalUrl
  * @param {{ lang: string, hostname: string, title: string, hash: string }} parsed
  * @param {string} cutoffDate
+ * @param {string} uiLang
  */
-async function handleWikipediaNavigation(tabId, originalUrl, parsed, cutoffDate) {
+async function handleWikipediaNavigation(tabId, originalUrl, parsed, cutoffDate, uiLang = 'en') {
   const cacheKey = `${parsed.lang}:${parsed.title}:${cutoffDate}`;
   let { hit, revid } = getCachedWikiRevid(cacheKey);
 
@@ -442,11 +450,12 @@ async function handleWikipediaNavigation(tabId, originalUrl, parsed, cutoffDate)
     lang: parsed.lang,
     title: parsed.title,
     cutoffDate,
+    uiLang,
   });
 
   if (tab.status === 'complete') {
     pendingWikiBanners.delete(tabId);
-    await showWikiBannerInTab(tabId, cutoffDate);
+    await showWikiBannerInTab(tabId, cutoffDate, uiLang);
   }
 }
 
@@ -457,6 +466,7 @@ async function handleWikipediaNavigation(tabId, originalUrl, parsed, cutoffDate)
 async function handleBeforeNavigate(details) {
   pendingWikiBanners.delete(details.tabId);
   redditBarTabIds.delete(details.tabId);
+  searchFallbackTabIds.delete(details.tabId);
 
   const config = await loadConfig();
   if (!config.enabled) return;
@@ -470,7 +480,13 @@ async function handleBeforeNavigate(details) {
   if (config.mode !== 'after' && config.sites.wikipedia) {
     const parsed = parseWikipediaArticleUrl(details.url);
     if (parsed && !isHostWhitelisted(parsed.hostname, config.whitelist)) {
-      await handleWikipediaNavigation(details.tabId, details.url, parsed, config.cutoffDate);
+      await handleWikipediaNavigation(
+        details.tabId,
+        details.url,
+        parsed,
+        config.cutoffDate,
+        resolveLanguage(config.language)
+      );
     }
   }
 }
@@ -520,6 +536,39 @@ async function handleHistoryStateUpdated(details) {
       // Tab may have navigated to a non-permitted URL or closed.
     }
   }
+
+  const fallbackEngine = detectFallbackSearchEngine(details.url);
+  if (fallbackEngine && config.sites?.[fallbackEngine.id] !== false) {
+    let hostname = '';
+    try {
+      hostname = new URL(details.url).hostname.toLowerCase();
+    } catch {
+      return;
+    }
+
+    if (!isHostWhitelisted(hostname, config.whitelist)) {
+      searchFallbackTabIds.add(details.tabId);
+      await chrome.scripting.executeScript({
+        target: { tabId: details.tabId },
+        files: ['content-search-fallback.js'],
+      });
+      return;
+    }
+  }
+
+  if (searchFallbackTabIds.has(details.tabId)) {
+    searchFallbackTabIds.delete(details.tabId);
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId: details.tabId },
+        func: () => {
+          document.getElementById('before-ai-search-fallback-bar')?.remove();
+        },
+      });
+    } catch {
+      // Tab may have navigated to a non-permitted URL or closed.
+    }
+  }
 }
 
 /**
@@ -540,7 +589,7 @@ async function handleWebNavigationCompleted(details) {
   pendingWikiBanners.delete(details.tabId);
   if (!matchesArticle) return;
 
-  await showWikiBannerInTab(details.tabId, pending.cutoffDate);
+  await showWikiBannerInTab(details.tabId, pending.cutoffDate, pending.uiLang || 'en');
 }
 
 /**
@@ -549,19 +598,21 @@ async function handleWebNavigationCompleted(details) {
  * @param {string} urlString
  */
 async function handleToggleCurrentSiteWhitelist(tabId, urlString) {
+  const config = await loadConfig();
+  const lang = resolveLanguage(config.language);
+
   let parsedUrl;
   try {
     parsedUrl = new URL(urlString);
   } catch {
-    return { ok: false, error: '无效的页面 URL' };
+    return { ok: false, error: t(lang, 'errInvalidUrl') };
   }
 
   if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-    return { ok: false, error: '仅支持 http/https 网页' };
+    return { ok: false, error: t(lang, 'errHttpOnly') };
   }
 
   const hostname = parsedUrl.hostname.toLowerCase();
-  const config = await loadConfig();
   const matchedEntry = findMatchingWhitelistEntry(hostname, config.whitelist);
 
   let whitelisted;
@@ -573,7 +624,7 @@ async function handleToggleCurrentSiteWhitelist(tabId, urlString) {
   } else {
     const normalized = normalizeDomain(hostname);
     if (!normalized) {
-      return { ok: false, error: '无法解析当前域名' };
+      return { ok: false, error: t(lang, 'errResolveHost') };
     }
     nextWhitelist = Array.from(new Set([...config.whitelist, normalized]));
     whitelisted = true;
@@ -604,12 +655,13 @@ async function handleToggleCurrentSiteWhitelist(tabId, urlString) {
 }
 
 async function handleAddSiteWhitelist(hostnameInput) {
+  const config = await loadConfig();
+  const lang = resolveLanguage(config.language);
   const normalized = normalizeDomain(hostnameInput);
   if (!normalized) {
-    return { ok: false, error: '无法解析当前域名' };
+    return { ok: false, error: t(lang, 'errResolveHost') };
   }
 
-  const config = await loadConfig();
   if (!isHostWhitelisted(normalized, config.whitelist)) {
     const nextWhitelist = Array.from(new Set([...config.whitelist, normalized]));
     await saveConfig({ whitelist: nextWhitelist });
@@ -630,7 +682,8 @@ async function handleAddSiteWhitelist(hostnameInput) {
  */
 async function handleRuntimeMessage(message) {
   if (!message || typeof message.type !== 'string') {
-    return { ok: false, error: '无效消息' };
+    const cfg = await loadConfig();
+    return { ok: false, error: t(resolveLanguage(cfg.language), 'errInvalidMessage') };
   }
 
   switch (message.type) {
@@ -640,7 +693,12 @@ async function handleRuntimeMessage(message) {
     }
     case 'OPEN_WAYBACK': {
       const config = await loadConfig();
-      return openWaybackForUrl(message.url, message.tabIndex, config.cutoffDate);
+      return openWaybackForUrl(
+        message.url,
+        message.tabIndex,
+        config.cutoffDate,
+        resolveLanguage(config.language)
+      );
     }
     case 'TOGGLE_CURRENT_SITE_WHITELIST': {
       return handleToggleCurrentSiteWhitelist(message.tabId, message.url);
@@ -648,8 +706,13 @@ async function handleRuntimeMessage(message) {
     case 'ADD_SITE_WHITELIST': {
       return handleAddSiteWhitelist(message.hostname);
     }
-    default:
-      return { ok: false, error: `未知消息类型: ${message.type}` };
+    default: {
+      const cfg = await loadConfig();
+      return {
+        ok: false,
+        error: t(resolveLanguage(cfg.language), 'errUnknownMessage', { type: message.type }),
+      };
+    }
   }
 }
 
@@ -696,7 +759,14 @@ if (chrome.contextMenus?.onClicked) {
     if (!targetUrl) return;
 
     loadConfig()
-      .then((config) => openWaybackForUrl(targetUrl, tab?.index, config.cutoffDate))
+      .then((config) =>
+        openWaybackForUrl(
+          targetUrl,
+          tab?.index,
+          config.cutoffDate,
+          resolveLanguage(config.language)
+        )
+      )
       .catch((err) => {
         console.error('[Before AI] contextMenus.onClicked failed:', err);
       });
@@ -714,7 +784,12 @@ if (chrome.commands?.onCommand) {
       .then(([config, tabs]) => {
         const activeTab = tabs[0];
         if (!activeTab?.url) return null;
-        return openWaybackForUrl(activeTab.url, activeTab.index, config.cutoffDate);
+        return openWaybackForUrl(
+          activeTab.url,
+          activeTab.index,
+          config.cutoffDate,
+          resolveLanguage(config.language)
+        );
       })
       .catch((err) => {
         console.error('[Before AI] commands.onCommand failed:', err);
@@ -746,6 +821,7 @@ chrome.webNavigation.onCompleted.addListener((details) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   pendingWikiBanners.delete(tabId);
   redditBarTabIds.delete(tabId);
+  searchFallbackTabIds.delete(tabId);
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {

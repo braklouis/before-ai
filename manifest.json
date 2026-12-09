@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Before AI",
-  "version": "1.2.0",
-  "description": "将搜索、学术检索与百科浏览时间锁定在 ChatGPT 发布前（默认截止 2022-11-29，不含发布当日）。",
+  "name": "__MSG_extName__",
+  "version": "1.3.0",
+  "default_locale": "en",
+  "description": "__MSG_extDescription__",
   "permissions": [
     "declarativeNetRequest",
     "storage",
@@ -45,10 +46,33 @@
     "*://kagi.com/*",
     "*://www.bing.com/*",
     "*://cn.bing.com/*",
+    "*://m.bing.com/*",
     "*://duckduckgo.com/*",
     "*://www.duckduckgo.com/*",
     "*://search.brave.com/*",
     "*://www.baidu.com/*",
+    "*://m.baidu.com/*",
+    "*://www.ecosia.org/*",
+    "*://ecosia.org/*",
+    "*://yandex.com/*",
+    "*://*.yandex.com/*",
+    "*://yandex.ru/*",
+    "*://*.yandex.ru/*",
+    "*://ya.ru/*",
+    "*://*.ya.ru/*",
+    "*://yandex.by/*",
+    "*://yandex.kz/*",
+    "*://yandex.com.tr/*",
+    "*://search.yahoo.com/*",
+    "*://*.search.yahoo.com/*",
+    "*://search.yahoo.co.jp/*",
+    "*://www.sogou.com/*",
+    "*://m.sogou.com/*",
+    "*://wap.sogou.com/*",
+    "*://www.so.com/*",
+    "*://m.so.com/*",
+    "*://www.qwant.com/*",
+    "*://qwant.com/*",
     "*://www.semanticscholar.org/*",
     "*://arxiv.org/*",
     "*://pubmed.ncbi.nlm.nih.gov/*",
@@ -92,10 +116,29 @@
       "suggested_key": {
         "default": "Alt+Shift+B"
       },
-      "description": "用 Before AI 打开当前网页的历史快照"
+      "description": "__MSG_cmdOpenWayback__"
     }
   },
   "content_scripts": [
+    {
+      "matches": [
+        "*://search.yahoo.com/search*",
+        "*://*.search.yahoo.com/search*",
+        "*://search.yahoo.co.jp/search*",
+        "*://www.sogou.com/web*",
+        "*://www.sogou.com/sogou*",
+        "*://m.sogou.com/web/*",
+        "*://wap.sogou.com/web/*",
+        "*://www.so.com/s*",
+        "*://m.so.com/s*",
+        "*://www.qwant.com/*",
+        "*://qwant.com/*"
+      ],
+      "js": [
+        "content-search-fallback.js"
+      ],
+      "run_at": "document_idle"
+    },
     {
       "matches": [
         "*://www.reddit.com/search*",

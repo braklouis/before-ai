@@ -11,12 +11,16 @@ const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const RUNTIME_FILES = [
   'sites.js',
   'storage.js',
+  'i18n.js',
   'background.js',
   'content-reddit.js',
+  'content-search-fallback.js',
   'content_detector.js',
   'popup.html',
   'popup.css',
   'popup.js',
+  '_locales/en/messages.json',
+  '_locales/zh_CN/messages.json',
 ];
 
 const STANDARD_ICONS = [
@@ -104,6 +108,72 @@ function buildFirefox(baseManifest, version) {
   console.log(`[firefox] Built ${path.relative(ROOT_DIR, zipPath)}`);
 }
 
+function patchInfoPlist(plistPath) {
+  if (!fs.existsSync(plistPath)) return;
+  let xml = fs.readFileSync(plistPath, 'utf8');
+
+  if (!xml.includes('ITSAppUsesNonExemptEncryption')) {
+    xml = xml.replace(
+      '</dict>\n</plist>',
+      '\t<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>\n</dict>\n</plist>'
+    );
+  }
+  if (!xml.includes('CFBundleDisplayName')) {
+    xml = xml.replace(
+      '</dict>\n</plist>',
+      '\t<key>CFBundleDisplayName</key>\n\t<string>Before AI</string>\n</dict>\n</plist>'
+    );
+  }
+  fs.writeFileSync(plistPath, xml, 'utf8');
+}
+
+function patchXcprojWithPrivacyManifest(xcprojPath) {
+  if (!fs.existsSync(xcprojPath)) return;
+  let text = fs.readFileSync(xcprojPath, 'utf8');
+  if (text.includes('PrivacyInfo.xcprivacy')) return;
+
+  // Insert PrivacyInfo.xcprivacy under Shared (App)/Resources right after Script.js
+  text = text.replace(
+    /(\{\s*"path":\s*"Script\.js",\s*"target-membership":\s*\[\s*"Before AI \(iOS\)\/resources",\s*"Before AI \(macOS\)\/resources",\s*\],?\s*\},)/,
+    `$1 {\n              "path": "PrivacyInfo.xcprivacy",\n              "target-membership": [\n                "Before AI (iOS)/resources",\n                "Before AI (macOS)/resources",\n              ],\n            },`
+  );
+
+  // Insert PrivacyInfo.xcprivacy under Shared (Extension)/Resources right after Resources/popup.js
+  text = text.replace(
+    /(\{\s*"path":\s*"Resources\/popup\.js",\s*"target-membership":\s*\[\s*"Before AI Extension \(iOS\)\/resources",\s*"Before AI Extension \(macOS\)\/resources",\s*\],?\s*\},)/,
+    `$1 {\n              "path": "Resources/PrivacyInfo.xcprivacy",\n              "target-membership": [\n                "Before AI Extension (iOS)/resources",\n                "Before AI Extension (macOS)/resources",\n              ],\n            },`
+  );
+
+  fs.writeFileSync(xcprojPath, text, 'utf8');
+}
+
+function applySafariOverrides(safariProjectParent) {
+  const projectDir = path.join(safariProjectParent, 'Before AI');
+  const overridesDir = path.join(ROOT_DIR, 'safari-overrides');
+
+  const fileMappings = [
+    ['Main.html', path.join(projectDir, 'Shared (App)/Resources/Base.lproj/Main.html')],
+    ['Style.css', path.join(projectDir, 'Shared (App)/Resources/Style.css')],
+    ['Script.js', path.join(projectDir, 'Shared (App)/Resources/Script.js')],
+    ['ViewController.swift', path.join(projectDir, 'Shared (App)/ViewController.swift')],
+    ['PrivacyInfo.xcprivacy', path.join(projectDir, 'Shared (App)/Resources/PrivacyInfo.xcprivacy')],
+    ['PrivacyInfo.xcprivacy', path.join(projectDir, 'Shared (Extension)/Resources/PrivacyInfo.xcprivacy')],
+  ];
+
+  for (const [srcName, dstPath] of fileMappings) {
+    const srcPath = path.join(overridesDir, srcName);
+    if (!fs.existsSync(srcPath)) {
+      throw new Error(`Missing Safari override file: safari-overrides/${srcName}`);
+    }
+    fs.mkdirSync(path.dirname(dstPath), { recursive: true });
+    fs.copyFileSync(srcPath, dstPath);
+  }
+
+  patchInfoPlist(path.join(projectDir, 'iOS (App)/Info.plist'));
+  patchInfoPlist(path.join(projectDir, 'macOS (App)/Info.plist'));
+  patchXcprojWithPrivacyManifest(path.join(projectDir, 'Before AI.xcodeproj/project.xcproj'));
+}
+
 function buildSafari(baseManifest) {
   const outDir = path.join(DIST_DIR, 'safari-web-ext');
   const safariProjectParent = path.join(ROOT_DIR, 'safari');
@@ -142,7 +212,8 @@ function buildSafari(baseManifest) {
     }
   );
 
-  console.log('[safari] Generated Xcode project in safari/Before AI/Before AI.xcodeproj');
+  applySafariOverrides(safariProjectParent);
+  console.log('[safari] Generated & configured Xcode project in safari/Before AI/Before AI.xcodeproj');
 }
 
 function parseTargets(argv) {
