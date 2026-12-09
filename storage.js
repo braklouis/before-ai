@@ -6,7 +6,7 @@ import { ALL_SITE_IDS, DEFAULT_CUTOFF_DATE } from './sites.js';
 
 export const CONFIG_VERSION = 1;
 
-export const STORAGE_KEYS = ['enabled', 'cutoffDate', 'sites', 'whitelist'];
+export const STORAGE_KEYS = ['enabled', 'cutoffDate', 'tamperWarning', 'sites', 'whitelist'];
 
 const defaultSites = {};
 for (const siteId of ALL_SITE_IDS) {
@@ -16,6 +16,7 @@ for (const siteId of ALL_SITE_IDS) {
 export const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
   cutoffDate: DEFAULT_CUTOFF_DATE,
+  tamperWarning: true,
   sites: Object.freeze(defaultSites),
   whitelist: Object.freeze([]),
 });
@@ -135,6 +136,8 @@ export function normalizeConfig(raw) {
   const cutoffDate = isValidCutoffDate(src.cutoffDate)
     ? src.cutoffDate.trim()
     : DEFAULT_CONFIG.cutoffDate;
+  const tamperWarning =
+    typeof src.tamperWarning === 'boolean' ? src.tamperWarning : DEFAULT_CONFIG.tamperWarning;
 
   const sites = {};
   const rawSites =
@@ -158,6 +161,7 @@ export function normalizeConfig(raw) {
   return {
     enabled,
     cutoffDate,
+    tamperWarning,
     sites,
     whitelist,
   };
@@ -182,6 +186,10 @@ export function validateImportedConfig(raw) {
 
   if ('enabled' in raw && typeof raw.enabled !== 'boolean') {
     return { ok: false, error: 'enabled 字段必须为布尔值' };
+  }
+
+  if ('tamperWarning' in raw && typeof raw.tamperWarning !== 'boolean') {
+    return { ok: false, error: 'tamperWarning 字段必须为布尔值' };
   }
 
   if ('cutoffDate' in raw && !isValidCutoffDate(raw.cutoffDate)) {
@@ -228,6 +236,7 @@ export function exportConfigPayload(config) {
     version: CONFIG_VERSION,
     enabled: normalized.enabled,
     cutoffDate: normalized.cutoffDate,
+    tamperWarning: normalized.tamperWarning,
     sites: { ...normalized.sites },
     whitelist: [...normalized.whitelist],
   };
@@ -259,6 +268,7 @@ export async function saveConfig(partialOrFull) {
   const next = normalizeConfig({
     enabled: 'enabled' in patch ? patch.enabled : current.enabled,
     cutoffDate: 'cutoffDate' in patch ? patch.cutoffDate : current.cutoffDate,
+    tamperWarning: 'tamperWarning' in patch ? patch.tamperWarning : current.tamperWarning,
     sites: mergedSites,
     whitelist: 'whitelist' in patch ? patch.whitelist : current.whitelist,
   });
@@ -266,6 +276,7 @@ export async function saveConfig(partialOrFull) {
   await chrome.storage.local.set({
     enabled: next.enabled,
     cutoffDate: next.cutoffDate,
+    tamperWarning: next.tamperWarning,
     sites: next.sites,
     whitelist: next.whitelist,
   });

@@ -23,6 +23,7 @@ const el = {
   cutoffDate: document.getElementById('cutoff-date'),
   resetDateBtn: document.getElementById('reset-date-btn'),
   dateError: document.getElementById('date-error'),
+  tamperWarningToggle: document.getElementById('tamper-warning-toggle'),
   waybackBtn: document.getElementById('wayback-btn'),
   waybackBtnLabel: document.getElementById('wayback-btn-label'),
   whitelistTabBtn: document.getElementById('whitelist-tab-btn'),
@@ -117,9 +118,10 @@ function getSafeCutoffYear(dateStr) {
 }
 
 function renderHeaderAndDate() {
-  const { enabled, cutoffDate } = currentConfig;
+  const { enabled, cutoffDate, tamperWarning } = currentConfig;
   el.body.classList.toggle('is-disabled', !enabled);
   el.masterToggle.checked = Boolean(enabled);
+  el.tamperWarningToggle.checked = tamperWarning !== false;
   el.statusBadge.textContent = enabled ? '运行中' : '已暂停';
   el.statusSubtitle.textContent = `${cutoffDate} 之前`;
 
@@ -328,6 +330,13 @@ async function handleMasterToggle() {
   await persistAndSync({ enabled });
 }
 
+async function handleTamperWarningToggle() {
+  const tamperWarning = el.tamperWarningToggle.checked;
+  currentConfig = { ...currentConfig, tamperWarning };
+  renderHeaderAndDate();
+  await persistAndSync({ tamperWarning });
+}
+
 async function handleDateChange() {
   const raw = el.cutoffDate.value;
   if (!isValidCutoffDate(raw)) {
@@ -507,6 +516,7 @@ async function handleImportFileChange(event) {
 
 function bindEvents() {
   el.masterToggle.addEventListener('change', handleMasterToggle);
+  el.tamperWarningToggle.addEventListener('change', handleTamperWarningToggle);
   el.cutoffDate.addEventListener('change', handleDateChange);
   el.resetDateBtn.addEventListener('click', handleResetDate);
   el.waybackBtn.addEventListener('click', handleWaybackClick);

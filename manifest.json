@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Before AI",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "将搜索、学术检索与百科浏览时间锁定在 ChatGPT 发布前（默认截止 2022-11-29，不含发布当日）。",
   "permissions": [
     "declarativeNetRequest",
@@ -103,6 +103,16 @@
       ],
       "js": [
         "content-reddit.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content_detector.js"
       ],
       "run_at": "document_idle"
     }

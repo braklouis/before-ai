@@ -6,3 +6,9 @@ Thumbs.db
 .vscode/
 .idea/
 before-ai-config.json
+dist/
+safari/**/build/
+safari/**/xcuserdata/
+*.xcarchive
+*.ipa
+*.pkg

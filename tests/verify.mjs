@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -94,6 +95,7 @@ test('Test 1: manifest.json & icons integrity', () => {
   const hostPerms = manifest.host_permissions || [];
   assert.ok(Array.isArray(hostPerms) && hostPerms.length > 0, 'host_permissions must be non-empty');
   assert.ok(hostPerms.includes('*://*.wikipedia.org/*'), 'host_permissions must include *://*.wikipedia.org/*');
+  assert.equal(hostPerms.includes('<all_urls>'), false, 'host_permissions must not include <all_urls>');
 
   const expectedHosts = [
     'www.google.com',
@@ -139,6 +141,18 @@ test('Test 1: manifest.json & icons integrity', () => {
     Array.isArray(manifest.content_scripts) &&
       manifest.content_scripts.some((cs) => Array.isArray(cs.js) && cs.js.includes('content-reddit.js')),
     'Missing content-reddit.js in content_scripts'
+  );
+  assert.ok(
+    manifest.content_scripts.some(
+      (cs) =>
+        Array.isArray(cs.js) &&
+        cs.js.includes('content_detector.js') &&
+        Array.isArray(cs.matches) &&
+        cs.matches.includes('http://*/*') &&
+        cs.matches.includes('https://*/*') &&
+        cs.run_at === 'document_idle'
+    ),
+    'Missing content_detector.js (http://*/*, https://*/*, document_idle) in content_scripts'
   );
 
   const sizes = [16, 32, 48, 128];
@@ -569,9 +583,10 @@ test('Test 6: Wayback Machine & Reddit helpers', () => {
 
 test('Test 7: storage.js validation, whitelist, config round-trip, and cross-file syntax check', () => {
   assert.equal(CONFIG_VERSION, 1);
-  assert.deepEqual(STORAGE_KEYS, ['enabled', 'cutoffDate', 'sites', 'whitelist']);
+  assert.deepEqual(STORAGE_KEYS, ['enabled', 'cutoffDate', 'tamperWarning', 'sites', 'whitelist']);
   assert.equal(DEFAULT_CONFIG.enabled, true);
   assert.equal(DEFAULT_CONFIG.cutoffDate, '2022-11-29');
+  assert.equal(DEFAULT_CONFIG.tamperWarning, true);
   assert.deepEqual(DEFAULT_CONFIG.whitelist, []);
   assert.equal(Object.keys(DEFAULT_CONFIG.sites).length, 21);
 
@@ -600,30 +615,46 @@ test('Test 7: storage.js validation, whitelist, config round-trip, and cross-fil
   const normalized = normalizeConfig({
     enabled: false,
     cutoffDate: '2021-06-15',
+    tamperWarning: false,
     sites: { google: false },
     whitelist: ['https://Example.COM/test', 'example.com'],
   });
   assert.equal(normalized.enabled, false);
   assert.equal(normalized.cutoffDate, '2021-06-15');
+  assert.equal(normalized.tamperWarning, false);
   assert.equal(normalized.sites.google, false);
   assert.equal(normalized.sites.kagi, true);
   assert.deepEqual(normalized.whitelist, ['example.com']);
 
   const exported = exportConfigPayload(normalized);
   assert.equal(exported.version, 1);
+  assert.equal(exported.tamperWarning, false);
   const reimported = validateImportedConfig(exported);
   assert.equal(reimported.ok, true);
   assert.deepEqual(reimported.config, {
     enabled: exported.enabled,
     cutoffDate: exported.cutoffDate,
+    tamperWarning: exported.tamperWarning,
     sites: exported.sites,
     whitelist: exported.whitelist,
   });
+
+  // Backward compatibility: legacy config without tamperWarning defaults to true
+  const legacyImported = validateImportedConfig({
+    version: 1,
+    enabled: true,
+    cutoffDate: '2022-11-29',
+    sites: {},
+    whitelist: [],
+  });
+  assert.equal(legacyImported.ok, true);
+  assert.equal(legacyImported.config.tamperWarning, true);
 
   for (const badPayload of [
     null,
     'invalid',
     { enabled: 'yes', cutoffDate: '2022-11-30', sites: {}, whitelist: [] },
+    { enabled: true, tamperWarning: 'yes', cutoffDate: '2022-11-29', sites: {}, whitelist: [] },
     { enabled: true, cutoffDate: '2022-02-31', sites: {}, whitelist: [] },
     { enabled: true, cutoffDate: '2022-11-30', sites: {}, whitelist: 'github.com' },
     { enabled: true, cutoffDate: '2022-11-30', sites: 'bad', whitelist: [] },
@@ -633,7 +664,7 @@ test('Test 7: storage.js validation, whitelist, config round-trip, and cross-fil
     assert.equal(typeof res.error, 'string');
   }
 
-  for (const jsFile of ['sites.js', 'storage.js', 'background.js', 'content-reddit.js', 'popup.js']) {
+  for (const jsFile of ['sites.js', 'storage.js', 'background.js', 'content-reddit.js', 'content_detector.js', 'popup.js']) {
     const fullPath = path.join(ROOT_DIR, jsFile);
     assert.ok(fs.existsSync(fullPath), `Missing JS file: ${jsFile}`);
     execFileSync(process.execPath, ['--check', fullPath], { stdio: 'pipe' });
@@ -657,8 +688,252 @@ test('Test 7: storage.js validation, whitelist, config round-trip, and cross-fil
     assert.ok(popupHtml.includes(`id="${id}"`), `popup.html missing element id="${id}" referenced in popup.js`);
   }
 
+  const detectorJs = fs.readFileSync(path.join(ROOT_DIR, 'content_detector.js'), 'utf8');
+  assert.ok(popupHtml.includes('id="tamper-warning-toggle"'), 'popup.html missing tamper-warning-toggle');
+  assert.ok(bgJs.includes('ADD_SITE_WHITELIST'), 'background.js missing ADD_SITE_WHITELIST handler');
+  assert.ok(detectorJs.includes('ADD_SITE_WHITELIST'), 'content_detector.js missing ADD_SITE_WHITELIST sender');
+
   for (const msgType of ['SYNC_CONFIG', 'OPEN_WAYBACK', 'TOGGLE_CURRENT_SITE_WHITELIST']) {
     assert.ok(popupJs.includes(msgType), `popup.js missing message type ${msgType}`);
     assert.ok(bgJs.includes(msgType), `background.js missing message type ${msgType}`);
   }
+});
+
+test('Test 8: content_detector.js date extraction, skip rules, evaluation, and lastModified guard', () => {
+  const detectorPath = path.join(ROOT_DIR, 'content_detector.js');
+  const detectorSource = fs.readFileSync(detectorPath, 'utf8');
+
+  assert.equal(
+    /document\s*\.\s*lastModified/i.test(detectorSource),
+    false,
+    'content_detector.js must never use document.lastModified'
+  );
+
+  const sandbox = {
+    __BEFORE_AI_DETECTOR_TEST__: true,
+    URL,
+    Date,
+    Set,
+    WeakSet,
+    Number,
+    Array,
+    Object,
+    String,
+    Boolean,
+    JSON,
+    RegExp,
+    Math,
+  };
+  vm.runInNewContext(detectorSource, sandbox, { filename: 'content_detector.js' });
+  const api = sandbox.__BEFORE_AI_DETECTOR_API__;
+  assert.ok(api, 'Failed to load content_detector.js test API');
+
+  // Skip rules: Wayback, 6 SERPs, Wikipedia oldid; allow normal articles
+  const skipUrls = [
+    'https://web.archive.org/web/20221129235959/https://example.com',
+    'https://www.google.com/search?q=test',
+    'https://google.co.jp/search?q=test',
+    'https://kagi.com/search?q=test',
+    'https://www.bing.com/search?q=test',
+    'https://cn.bing.com/search?q=test',
+    'https://www.baidu.com/s?wd=test',
+    'https://duckduckgo.com/?q=test',
+    'https://search.brave.com/search?q=test',
+    'https://en.wikipedia.org/w/index.php?title=Python&oldid=1124000000',
+    'chrome://extensions',
+  ];
+  for (const url of skipUrls) {
+    assert.equal(api.shouldSkipPage(url), true, `Expected shouldSkipPage=true for ${url}`);
+  }
+  assert.equal(api.shouldSkipPage('https://example.com/blog/2021-article'), false);
+  assert.equal(api.shouldSkipPage('https://en.wikipedia.org/wiki/Python'), false);
+
+  const fixedNowMs = Date.UTC(2026, 11, 9, 12, 0, 0);
+
+  // Date parsing & invalid/future filtering
+  assert.equal(api.parseDateToIso('2022-11-29', fixedNowMs)?.iso, '2022-11-29');
+  assert.equal(api.parseDateToIso('2024-05-12T10:20:00Z', fixedNowMs)?.iso, '2024-05-12');
+  assert.equal(api.parseDateToIso('1715472000', fixedNowMs)?.iso, '2024-05-12');
+  assert.equal(api.parseDateToIso('2029-01-01', fixedNowMs), null, 'Future date must be ignored');
+  assert.equal(api.parseDateToIso('2022-02-31', fixedNowMs), null, 'Invalid date must be ignored');
+  assert.equal(api.parseDateToIso('not-a-date', fixedNowMs), null);
+
+  // JSON-LD recursive extraction (@graph + malformed block tolerance)
+  const ldDates = api.extractDatesFromJsonLdTexts(
+    [
+      '{ broken json ',
+      JSON.stringify({
+        '@context': 'https://schema.org',
+        '@graph': [
+          { '@type': 'WebSite', name: 'Blog' },
+          {
+            '@type': 'Article',
+            datePublished: '2021-04-10T08:00:00Z',
+            dateModified: '2024-08-19T14:30:00Z',
+          },
+        ],
+      }),
+    ],
+    fixedNowMs
+  );
+  assert.deepEqual(Array.from(ldDates.publishedDates), ['2021-04-10']);
+  assert.deepEqual(Array.from(ldDates.modifiedDates), ['2024-08-19']);
+
+  // Meta extraction
+  const metaDates = api.extractDatesFromMetaDescriptors(
+    [
+      { property: 'article:published_time', content: '2020-03-01' },
+      { property: 'og:updated_time', content: '2024-01-15T09:00:00Z' },
+      { name: 'last-modified', content: 'Wed, 21 Oct 2024 07:28:00 GMT' },
+    ],
+    fixedNowMs
+  );
+  assert.deepEqual(Array.from(metaDates.publishedDates), ['2020-03-01']);
+  assert.deepEqual(Array.from(metaDates.modifiedDates), ['2024-01-15', '2024-10-21']);
+
+  // Mock DOM extraction (itemprop + article/header <time> + excluding aside/nav/footer)
+  const makeNode = ({ attrs = {}, textContent = '', className = '', id = '', inExcludedContainer = false }) => ({
+    className,
+    id,
+    textContent,
+    getAttribute(k) {
+      return k in attrs ? attrs[k] : null;
+    },
+    closest(sel) {
+      if (inExcludedContainer && /aside|nav|footer/.test(sel)) return {};
+      return null;
+    },
+  });
+  const mockDoc = {
+    querySelectorAll(selector) {
+      if (selector === 'script[type="application/ld+json"]') {
+        return [makeNode({ textContent: JSON.stringify({ datePublished: '2021-05-01' }) })];
+      }
+      if (selector === 'meta') {
+        return [makeNode({ attrs: { property: 'article:modified_time', content: '2025-02-10T12:00:00Z' } })];
+      }
+      if (selector === '[itemprop="dateModified"]') {
+        return [makeNode({ attrs: { content: '2024-06-01' } })];
+      }
+      if (selector === '[itemprop="datePublished"]') {
+        return [];
+      }
+      if (selector === 'article time[datetime], header time[datetime]') {
+        return [
+          makeNode({ attrs: { datetime: '2025-11-11' }, inExcludedContainer: true }),
+          makeNode({ attrs: { datetime: '2025-03-02' }, className: 'updated-at' }),
+          makeNode({ attrs: { datetime: '2021-01-02' } }),
+        ];
+      }
+      return [];
+    },
+  };
+  const domDates = api.extractPageDatesFromDocument(mockDoc, fixedNowMs);
+  assert.deepEqual(Array.from(domDates.publishedDates), ['2021-05-01', '2021-01-02']);
+  assert.deepEqual(Array.from(domDates.modifiedDates), ['2025-02-10', '2024-06-01', '2025-03-02']);
+
+  // Evaluation cases
+  const tamperedEval = api.evaluatePageDates({
+    publishedDates: ['2021-05-01'],
+    modifiedDates: ['2025-03-02'],
+    cutoffDate: '2022-11-29',
+  });
+  assert.equal(tamperedEval.triggered, true);
+  assert.equal(
+    tamperedEval.message,
+    '⚠️ Before AI：此页面标注发布于 2021-05-01，但实际修改于 2025-03-02'
+  );
+
+  const postCutoffEval = api.evaluatePageDates({
+    publishedDates: ['2024-01-10'],
+    modifiedDates: [],
+    cutoffDate: '2022-11-29',
+  });
+  assert.equal(postCutoffEval.triggered, true);
+  assert.equal(
+    postCutoffEval.message,
+    '⚠️ Before AI：检测到此页面更新/发布于 2024-01-10（晚于 2022-11-29）'
+  );
+
+  const cleanEval = api.evaluatePageDates({
+    publishedDates: ['2020-01-01'],
+    modifiedDates: ['2022-11-29'],
+    cutoffDate: '2022-11-29',
+  });
+  assert.equal(cleanEval.triggered, false);
+
+  assert.equal(
+    api.buildWaybackSnapshotUrl('https://example.com/post?a=1#h', '2022-11-29'),
+    'https://web.archive.org/web/20221129235959/https://example.com/post?a=1#h'
+  );
+});
+
+test('Test 9: Cross-browser packaging (Firefox AMO, Safari Xcode, icons, and runtime guards)', () => {
+  const manifest = readJson('manifest.json');
+  const version = manifest.version;
+
+  // Background mobile/Safari guards
+  const bgSource = fs.readFileSync(path.join(ROOT_DIR, 'background.js'), 'utf8');
+  assert.ok(bgSource.includes('chrome.contextMenus?.onClicked'), 'Missing contextMenus.onClicked mobile guard');
+  assert.ok(bgSource.includes('chrome.commands?.onCommand'), 'Missing commands.onCommand mobile guard');
+  assert.ok(bgSource.includes('chrome.contextMenus?.removeAll'), 'Missing contextMenus.removeAll guard');
+
+  // Firefox override manifest
+  const ffOverride = readJson('manifests/firefox.json');
+  assert.equal(ffOverride.browser_specific_settings?.gecko?.id, 'before-ai@braklouis.github.io');
+  assert.deepEqual(ffOverride.browser_specific_settings?.gecko?.data_collection_permissions, {
+    required: ['none'],
+  });
+  assert.deepEqual(ffOverride.background?.scripts, ['background.js']);
+  assert.equal(ffOverride.background?.type, 'module');
+
+  // Safari 1024x1024 opaque RGB icon (color_type === 2, no alpha channel)
+  const icon1024Path = path.join(ROOT_DIR, 'icons/icon-1024.png');
+  assert.ok(fs.existsSync(icon1024Path), 'Missing icons/icon-1024.png');
+  const buf1024 = fs.readFileSync(icon1024Path);
+  const pngMagic = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  assert.deepEqual(buf1024.subarray(0, 8), pngMagic, 'Invalid PNG header on icon-1024.png');
+  assert.equal(buf1024.readUInt32BE(16), 1024, 'icon-1024.png width must be 1024');
+  assert.equal(buf1024.readUInt32BE(20), 1024, 'icon-1024.png height must be 1024');
+  assert.equal(buf1024[25], 2, 'icon-1024.png must be opaque RGB (color_type=2) for App Store Connect');
+
+  for (const extraSize of [256, 512]) {
+    const p = path.join(ROOT_DIR, `icons/icon-${extraSize}.png`);
+    assert.ok(fs.existsSync(p), `Missing icons/icon-${extraSize}.png`);
+    const b = fs.readFileSync(p);
+    assert.equal(b.readUInt32BE(16), extraSize);
+    assert.equal(b.readUInt32BE(20), extraSize);
+  }
+
+  // Build outputs verification
+  const buildScript = path.join(ROOT_DIR, 'scripts/build.mjs');
+  assert.ok(fs.existsSync(buildScript), 'Missing scripts/build.mjs');
+  execFileSync(process.execPath, ['--check', buildScript], { stdio: 'pipe' });
+
+  assert.ok(fs.existsSync(path.join(ROOT_DIR, 'PUBLISHING.md')), 'Missing PUBLISHING.md');
+  assert.ok(fs.existsSync(path.join(ROOT_DIR, 'dist/chrome/manifest.json')), 'Missing dist/chrome/manifest.json');
+
+  const ffDistManifest = readJson('dist/firefox/manifest.json');
+  assert.equal('service_worker' in (ffDistManifest.background || {}), false, 'Firefox manifest must not have service_worker');
+  assert.deepEqual(ffDistManifest.background?.scripts, ['background.js']);
+  assert.deepEqual(ffDistManifest.browser_specific_settings?.gecko?.data_collection_permissions, {
+    required: ['none'],
+  });
+
+  const safariDistManifest = readJson('dist/safari-web-ext/manifest.json');
+  assert.equal(safariDistManifest.icons?.['1024'], 'icons/icon-1024.png');
+
+  assert.ok(
+    fs.existsSync(path.join(ROOT_DIR, `dist/before-ai-chrome-v${version}.zip`)),
+    `Missing Chrome zip dist/before-ai-chrome-v${version}.zip`
+  );
+  assert.ok(
+    fs.existsSync(path.join(ROOT_DIR, `dist/before-ai-firefox-v${version}.zip`)),
+    `Missing Firefox zip dist/before-ai-firefox-v${version}.zip`
+  );
+  assert.ok(
+    fs.existsSync(path.join(ROOT_DIR, 'safari/Before AI/Before AI.xcodeproj/project.xcproj')) ||
+      fs.existsSync(path.join(ROOT_DIR, 'safari/Before AI/Before AI.xcodeproj/project.pbxproj')),
+    'Missing Safari Xcode project'
+  );
 });

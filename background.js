@@ -38,6 +38,7 @@ let syncChain = Promise.resolve();
  * @returns {Promise<void>}
  */
 function removeAllContextMenus() {
+  if (!chrome.contextMenus?.removeAll) return Promise.resolve();
   return new Promise((resolve) => {
     chrome.contextMenus.removeAll(() => {
       void chrome.runtime.lastError;
@@ -52,6 +53,7 @@ function removeAllContextMenus() {
  * @returns {Promise<void>}
  */
 function createContextMenu(createProperties) {
+  if (!chrome.contextMenus?.create) return Promise.resolve();
   return new Promise((resolve) => {
     chrome.contextMenus.create(createProperties, () => {
       if (chrome.runtime.lastError) {
@@ -68,6 +70,7 @@ function createContextMenu(createProperties) {
  * @returns {Promise<void>}
  */
 async function syncContextMenus(year) {
+  if (!chrome.contextMenus?.removeAll || !chrome.contextMenus?.create) return;
   await removeAllContextMenus();
   await createContextMenu({
     id: CONTEXT_MENU_PAGE_ID,
@@ -87,6 +90,7 @@ async function syncContextMenus(year) {
  * @returns {Promise<void>}
  */
 async function syncActionState(enabled) {
+  if (!chrome.action) return;
   const iconPaths = enabled
     ? {
         16: 'icons/icon-16.png',
@@ -101,10 +105,26 @@ async function syncActionState(enabled) {
         128: 'icons/icon-off-128.png',
       };
 
-  await chrome.action.setIcon({ path: iconPaths });
-  await chrome.action.setBadgeText({ text: enabled ? 'ON' : '' });
-  if (enabled) {
-    await chrome.action.setBadgeBackgroundColor({ color: '#B45309' });
+  if (typeof chrome.action.setIcon === 'function') {
+    try {
+      await chrome.action.setIcon({ path: iconPaths });
+    } catch (err) {
+      console.warn('[Before AI] action.setIcon:', err?.message || err);
+    }
+  }
+  if (typeof chrome.action.setBadgeText === 'function') {
+    try {
+      await chrome.action.setBadgeText({ text: enabled ? 'ON' : '' });
+    } catch (err) {
+      console.warn('[Before AI] action.setBadgeText:', err?.message || err);
+    }
+  }
+  if (enabled && typeof chrome.action.setBadgeBackgroundColor === 'function') {
+    try {
+      await chrome.action.setBadgeBackgroundColor({ color: '#B45309' });
+    } catch (err) {
+      console.warn('[Before AI] action.setBadgeBackgroundColor:', err?.message || err);
+    }
   }
 }
 
@@ -114,14 +134,20 @@ async function syncActionState(enabled) {
  */
 async function runSync() {
   const config = await loadConfig();
-  const existingRules = await chrome.declarativeNetRequest.getDynamicRules();
-  const removeRuleIds = existingRules.map((rule) => rule.id);
-  const addRules = buildDynamicRules(config);
+  if (chrome.declarativeNetRequest?.getDynamicRules && chrome.declarativeNetRequest?.updateDynamicRules) {
+    try {
+      const existingRules = await chrome.declarativeNetRequest.getDynamicRules();
+      const removeRuleIds = existingRules.map((rule) => rule.id);
+      const addRules = buildDynamicRules(config);
 
-  await chrome.declarativeNetRequest.updateDynamicRules({
-    removeRuleIds,
-    addRules,
-  });
+      await chrome.declarativeNetRequest.updateDynamicRules({
+        removeRuleIds,
+        addRules,
+      });
+    } catch (err) {
+      console.error('[Before AI] updateDynamicRules failed:', err);
+    }
+  }
 
   await syncActionState(Boolean(config.enabled));
   const { yyyy } = formatDateParts(config.cutoffDate);
@@ -569,8 +595,28 @@ async function handleToggleCurrentSiteWhitelist(tabId, urlString) {
   };
 }
 
+async function handleAddSiteWhitelist(hostnameInput) {
+  const normalized = normalizeDomain(hostnameInput);
+  if (!normalized) {
+    return { ok: false, error: '无法解析当前域名' };
+  }
+
+  const config = await loadConfig();
+  if (!isHostWhitelisted(normalized, config.whitelist)) {
+    const nextWhitelist = Array.from(new Set([...config.whitelist, normalized]));
+    await saveConfig({ whitelist: nextWhitelist });
+    await syncAll();
+  }
+
+  return {
+    ok: true,
+    hostname: normalized,
+    whitelisted: true,
+  };
+}
+
 /**
- * Handle runtime messages from the extension popup.
+ * Handle runtime messages from the extension popup and content scripts.
  * @param {any} message
  * @returns {Promise<object>}
  */
@@ -590,6 +636,9 @@ async function handleRuntimeMessage(message) {
     }
     case 'TOGGLE_CURRENT_SITE_WHITELIST': {
       return handleToggleCurrentSiteWhitelist(message.tabId, message.url);
+    }
+    case 'ADD_SITE_WHITELIST': {
+      return handleAddSiteWhitelist(message.hostname);
     }
     default:
       return { ok: false, error: `未知消息类型: ${message.type}` };
@@ -613,11 +662,13 @@ chrome.runtime.onInstalled.addListener((details) => {
   });
 });
 
-chrome.runtime.onStartup.addListener(() => {
-  syncAll().catch((err) => {
-    console.error('[Before AI] onStartup syncAll failed:', err);
+if (chrome.runtime?.onStartup) {
+  chrome.runtime.onStartup.addListener(() => {
+    syncAll().catch((err) => {
+      console.error('[Before AI] onStartup syncAll failed:', err);
+    });
   });
-});
+}
 
 chrome.storage.onChanged.addListener((_changes, areaName) => {
   if (areaName !== 'local') return;
@@ -626,38 +677,42 @@ chrome.storage.onChanged.addListener((_changes, areaName) => {
   });
 });
 
-chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId !== CONTEXT_MENU_PAGE_ID && info.menuItemId !== CONTEXT_MENU_LINK_ID) {
-    return;
-  }
+if (chrome.contextMenus?.onClicked) {
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId !== CONTEXT_MENU_PAGE_ID && info.menuItemId !== CONTEXT_MENU_LINK_ID) {
+      return;
+    }
 
-  const targetUrl =
-    info.menuItemId === CONTEXT_MENU_LINK_ID ? info.linkUrl : info.pageUrl || tab?.url;
-  if (!targetUrl) return;
+    const targetUrl =
+      info.menuItemId === CONTEXT_MENU_LINK_ID ? info.linkUrl : info.pageUrl || tab?.url;
+    if (!targetUrl) return;
 
-  loadConfig()
-    .then((config) => openWaybackForUrl(targetUrl, tab?.index, config.cutoffDate))
-    .catch((err) => {
-      console.error('[Before AI] contextMenus.onClicked failed:', err);
-    });
-});
+    loadConfig()
+      .then((config) => openWaybackForUrl(targetUrl, tab?.index, config.cutoffDate))
+      .catch((err) => {
+        console.error('[Before AI] contextMenus.onClicked failed:', err);
+      });
+  });
+}
 
-chrome.commands.onCommand.addListener((command) => {
-  if (command !== 'open-wayback') return;
+if (chrome.commands?.onCommand) {
+  chrome.commands.onCommand.addListener((command) => {
+    if (command !== 'open-wayback') return;
 
-  Promise.all([
-    loadConfig(),
-    chrome.tabs.query({ active: true, currentWindow: true }),
-  ])
-    .then(([config, tabs]) => {
-      const activeTab = tabs[0];
-      if (!activeTab?.url) return null;
-      return openWaybackForUrl(activeTab.url, activeTab.index, config.cutoffDate);
-    })
-    .catch((err) => {
-      console.error('[Before AI] commands.onCommand failed:', err);
-    });
-});
+    Promise.all([
+      loadConfig(),
+      chrome.tabs.query({ active: true, currentWindow: true }),
+    ])
+      .then(([config, tabs]) => {
+        const activeTab = tabs[0];
+        if (!activeTab?.url) return null;
+        return openWaybackForUrl(activeTab.url, activeTab.index, config.cutoffDate);
+      })
+      .catch((err) => {
+        console.error('[Before AI] commands.onCommand failed:', err);
+      });
+  });
+}
 
 chrome.webNavigation.onBeforeNavigate.addListener((details) => {
   if (details.frameId !== 0) return;

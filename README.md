@@ -1,20 +1,49 @@
 # Before AI
 
-一个轻量级 Chrome / Brave MV3 扩展，将你的搜索结果、学术检索、维基百科阅读与网页快照默认锁定在 **2022-11-29**（ChatGPT 发布于 2022-11-30，默认截止到前一日以严格排除发布当天；支持自定义截止日期），帮助你获取更纯净的 AI 前时代信息。
+一个轻量级跨端浏览器扩展（支持 **Chrome / Edge / Brave、Firefox 桌面与 Android、Safari macOS 与 iOS**），将你的搜索结果、学术检索、维基百科阅读与网页快照默认锁定在 **2022-11-29**（ChatGPT 发布于 2022-11-30，默认截止到前一日以严格排除发布当天；支持自定义截止日期），帮助你获取更纯净的 AI 前时代信息。
 
 ---
 
-## 安装与加载（Chrome / Brave）
+## 安装指南（全端）
+
+### 1. Chrome / Edge / Brave（推荐直接安装）
+1. 前往 [GitHub Releases](https://github.com/braklouis/before-ai/releases) 下载 `before-ai-chrome-v1.1.0.zip` 并解压（或执行 `git clone https://github.com/braklouis/before-ai.git`）。
+2. 在地址栏打开 `chrome://extensions`（Edge 用 `edge://extensions`，Brave 用 `brave://extensions`）。
+3. 开启右上角的 **开发者模式（Developer mode）**。
+4. 点击 **加载已解压的扩展程序（Load unpacked）**，选择解压后的文件夹（或克隆的 `before-ai/` 目录）。
+5. 安装完成后建议将扩展图标固定到工具栏；开启状态下图标呈琥珀色，徽章显示 `ON`。
+
+### 2. Firefox（桌面版）
+1. 前往 [GitHub Releases](https://github.com/braklouis/before-ai/releases) 下载 `before-ai-firefox-v1.1.0.zip` 并解压到一个文件夹（或克隆仓库后运行 `node scripts/build.mjs --target=firefox`，产物在 `dist/firefox/`）。
+2. 在 Firefox 地址栏打开 `about:debugging#/runtime/this-firefox`。
+3. 点击 **临时载入附加组件...（Load Temporary Add-on...）**。
+4. 选择解压目录中的 `manifest.json` 即可立即生效。
+> 提示：Firefox 正式版限制未签名扩展在重启浏览器后会自动失效，需重新加载；待后续提交 Firefox Add-ons (AMO) 签名上架后即可一键永久安装。
+
+### 3. Safari（macOS / iOS）
+- **普通用户**：受 Apple 签名限制，Safari 扩展需要打包签名并上架 **App Store** 后才能直接安装使用（后续将提交 App Store 审核）。
+- **开发者本地编译运行**：仓库已内置转换好的通用 Xcode 工程 `safari/Before AI/Before AI.xcodeproj`（同时支持 macOS 与 iOS）：
+  1. 克隆本仓库：`git clone https://github.com/braklouis/before-ai.git`。
+  2. 用 Xcode 打开 `safari/Before AI/Before AI.xcodeproj`，在 **Signing & Capabilities** 选择你自己的 Apple Developer Team。
+  3. 选择 `Before AI (macOS)` 或 `Before AI (iOS)` 运行；macOS Safari 需开启「设置 → 高级 → 显示网页开发者功能」并勾选「开发 → 允许未签名的扩展」。
+
+### 自行构建全端上架包
 
 ```bash
 git clone https://github.com/braklouis/before-ai.git
+cd before-ai
+
+# 全量构建 Chrome / Firefox / Safari 产物
+node scripts/build.mjs
+
+# 或按平台单独构建
+node scripts/build.mjs --target=chrome
+node scripts/build.mjs --target=firefox
+node scripts/build.mjs --target=safari
 ```
 
-1. 打开浏览器，在地址栏输入 `chrome://extensions`（Brave 同理，也可使用 `brave://extensions`）。
-2. 开启右上角的 **开发者模式（Developer mode）**。
-3. 点击 **加载已解压的扩展程序（Load unpacked）**。
-4. 选择克隆或下载后的项目根目录 `before-ai/`。
-5. 安装完成后，建议将扩展图标固定到工具栏；开启状态下图标呈琥珀色，徽章显示 `ON`。
+- Chrome / Firefox 上架压缩包输出在 `dist/`；Safari 工程同步至 `safari/Before AI/Before AI.xcodeproj`。
+- **各商店审核与上架详细流程**：请查看 [PUBLISHING.md](./PUBLISHING.md)。
 
 ---
 
@@ -65,7 +94,12 @@ git clone https://github.com/braklouis/before-ai.git
 
 3. **自定义截止日期与 JSON 配置导入 / 导出**
    - 在 Popup 顶部修改日期（范围 `1990-01-01` 至 `2099-12-31`），点击「重置」可一键恢复 `2022-11-29`。
-   - 点击底部「导出配置」可下载 `before-ai-config.json`；点击「导入配置」选择合法 JSON 文件即可校验并恢复全局开关、截止日期、21 个站点开关与白名单。
+   - 点击底部「导出配置」可下载 `before-ai-config.json`；点击「导入配置」选择合法 JSON 文件即可校验并恢复全局开关、截止日期、页面篡改预警开关、21 个站点开关与白名单。
+
+4. **页面真实修改时间检测与预警横幅**
+   - 仅在打开普通文章/网页（自动跳过搜索引擎结果页、Wayback 快照页、带 `oldid=` 的 Wikipedia 页及白名单站点）且 Popup 中开启「页面篡改预警横幅」（默认开启）时运行。
+   - 自动解析页面中的 JSON-LD（含 `@graph`）、Meta 标签（`article:modified_time`、`og:updated_time`、`DC.date.modified`、`last-modified`、`article:published_time`、`pubdate`）、微数据与 `<article>`/`<header>` 内的 `<time datetime>`（不使用易误报的 `document.lastModified`）。
+   - 若检测到页面修改时间或发布时间晚于当前截止日期，顶部弹出 Shadow DOM 隔离的预警横幅，提供「查看历史快照」、「豁免此站点」与「×」关闭按钮。
 
 ---
 
