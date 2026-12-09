@@ -163,22 +163,30 @@ test('Test 1: manifest.json & icons integrity', () => {
 });
 
 test('Test 2: formatDateParts for default and custom leap-year dates', () => {
-  assert.equal(DEFAULT_CUTOFF_DATE, '2022-11-30');
+  assert.equal(DEFAULT_CUTOFF_DATE, '2022-11-29');
   assert.equal(SITES.length, 21);
   assert.equal(ALL_SITE_IDS.length, 21);
   assert.equal(SITE_GROUPS.length, 3);
 
-  const d2022 = formatDateParts('2022-11-30');
-  assert.equal(d2022.yyyy, '2022');
-  assert.equal(d2022.mm, '11');
-  assert.equal(d2022.dd, '30');
-  assert.equal(d2022.iso, '2022-11-30');
-  assert.equal(d2022.epochDays, 19326);
-  assert.equal(d2022.endUnixTs, 1669852799);
-  assert.equal(d2022.usDate, '11/30/2022');
-  assert.equal(d2022.slashDate, '2022/11/30');
-  assert.equal(d2022.waybackTimestamp, '20221130235959');
-  assert.equal(d2022.wikiRvstart, '2022-11-30T23:59:59Z');
+  const dDefault = formatDateParts('2022-11-29');
+  assert.equal(dDefault.yyyy, '2022');
+  assert.equal(dDefault.mm, '11');
+  assert.equal(dDefault.dd, '29');
+  assert.equal(dDefault.iso, '2022-11-29');
+  assert.equal(dDefault.epochDays, 19325);
+  assert.equal(dDefault.endUnixTs, 1669766399);
+  assert.equal(dDefault.usDate, '11/29/2022');
+  assert.equal(dDefault.slashDate, '2022/11/29');
+  assert.equal(dDefault.waybackTimestamp, '20221129235959');
+  assert.equal(dDefault.wikiRvstart, '2022-11-29T23:59:59Z');
+
+  const dNextDay = formatDateParts('2022-11-30');
+  assert.equal(dNextDay.epochDays, 19326);
+  assert.equal(dNextDay.endUnixTs, 1669852799);
+  assert.equal(dNextDay.usDate, '11/30/2022');
+  assert.equal(dNextDay.slashDate, '2022/11/30');
+  assert.equal(dNextDay.waybackTimestamp, '20221130235959');
+  assert.equal(dNextDay.wikiRvstart, '2022-11-30T23:59:59Z');
 
   const dLeap = formatDateParts('2020-02-29');
   assert.equal(dLeap.yyyy, '2020');
@@ -368,12 +376,12 @@ test('Test 3: buildDynamicRules for all 16 DNR sites, RE2 safety, whitelist, and
 });
 
 test('Test 4: rewriteQuerySiteUrl for YouTube, GitHub, and StackOverflow', () => {
-  const cfg = { ...DEFAULT_CONFIG, enabled: true, cutoffDate: '2022-11-30', whitelist: [] };
+  const cfg = { ...DEFAULT_CONFIG, enabled: true, cutoffDate: '2022-11-29', whitelist: [] };
 
   // English & Chinese queries + #hash preservation
   const ytEn = rewriteQuerySiteUrl('https://www.youtube.com/results?search_query=rust+async#top', cfg);
   assert.ok(ytEn && ytEn.endsWith('#top'));
-  assert.equal(new URL(ytEn).searchParams.get('search_query'), 'rust async before:2022-11-30');
+  assert.equal(new URL(ytEn).searchParams.get('search_query'), 'rust async before:2022-11-29');
 
   const ytZh = rewriteQuerySiteUrl(
     'https://www.youtube.com/results?search_query=%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD#results',
@@ -381,7 +389,7 @@ test('Test 4: rewriteQuerySiteUrl for YouTube, GitHub, and StackOverflow', () =>
   );
   assert.ok(ytZh && ytZh.endsWith('#results'));
   assert.ok(ytZh.includes('%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD'));
-  assert.equal(new URL(ytZh).searchParams.get('search_query'), '人工智能 before:2022-11-30');
+  assert.equal(new URL(ytZh).searchParams.get('search_query'), '人工智能 before:2022-11-29');
 
   const ghZh = rewriteQuerySiteUrl(
     'https://github.com/search?q=%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD&type=repositories#code',
@@ -389,7 +397,7 @@ test('Test 4: rewriteQuerySiteUrl for YouTube, GitHub, and StackOverflow', () =>
   );
   assert.ok(ghZh && ghZh.endsWith('#code'));
   assert.ok(ghZh.includes('%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD'));
-  assert.equal(new URL(ghZh).searchParams.get('q'), '人工智能 created:<=2022-11-30');
+  assert.equal(new URL(ghZh).searchParams.get('q'), '人工智能 created:<=2022-11-29');
 
   const soZh = rewriteQuerySiteUrl(
     'https://stackoverflow.com/search?q=%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD#answers',
@@ -397,7 +405,7 @@ test('Test 4: rewriteQuerySiteUrl for YouTube, GitHub, and StackOverflow', () =>
   );
   assert.ok(soZh && soZh.endsWith('#answers'));
   assert.ok(soZh.includes('%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD'));
-  assert.equal(new URL(soZh).searchParams.get('q'), '人工智能 created:..2022-11-30');
+  assert.equal(new URL(soZh).searchParams.get('q'), '人工智能 created:..2022-11-29');
 
   // Anti-loop (including URL-encoded %3A variants)
   assert.equal(
@@ -497,7 +505,7 @@ test('Test 5: Wikipedia helpers', () => {
     assert.equal(parseWikipediaArticleUrl(url), null, `Should reject Wikipedia URL: ${url}`);
   }
 
-  const apiUrl = buildWikipediaApiUrl('zh', '人工智能', '2022-11-30');
+  const apiUrl = buildWikipediaApiUrl('zh', '人工智能', '2022-11-29');
   const parsedApi = new URL(apiUrl);
   assert.equal(parsedApi.origin, 'https://zh.wikipedia.org');
   assert.equal(parsedApi.pathname, '/w/api.php');
@@ -505,7 +513,7 @@ test('Test 5: Wikipedia helpers', () => {
   assert.equal(parsedApi.searchParams.get('prop'), 'revisions');
   assert.equal(parsedApi.searchParams.get('titles'), '人工智能');
   assert.equal(parsedApi.searchParams.get('rvlimit'), '1');
-  assert.equal(parsedApi.searchParams.get('rvstart'), '2022-11-30T23:59:59Z');
+  assert.equal(parsedApi.searchParams.get('rvstart'), '2022-11-29T23:59:59Z');
   assert.equal(parsedApi.searchParams.get('rvdir'), 'older');
   assert.equal(parsedApi.searchParams.get('redirects'), '1');
   assert.equal(parsedApi.searchParams.get('format'), 'json');
@@ -530,29 +538,29 @@ test('Test 5: Wikipedia helpers', () => {
 
 test('Test 6: Wayback Machine & Reddit helpers', () => {
   assert.equal(
-    buildWaybackUrl('https://example.com/article?id=42#top', '2022-11-30'),
-    'https://web.archive.org/web/20221130235959/https://example.com/article?id=42#top'
+    buildWaybackUrl('https://example.com/article?id=42#top', '2022-11-29'),
+    'https://web.archive.org/web/20221129235959/https://example.com/article?id=42#top'
   );
   assert.equal(
-    buildWaybackUrl('https://web.archive.org/web/20221130235959/https://example.com', '2022-11-30'),
+    buildWaybackUrl('https://web.archive.org/web/20221129235959/https://example.com', '2022-11-29'),
     null
   );
-  assert.equal(buildWaybackUrl('chrome://extensions', '2022-11-30'), null);
-  assert.equal(buildWaybackUrl('about:blank', '2022-11-30'), null);
+  assert.equal(buildWaybackUrl('chrome://extensions', '2022-11-29'), null);
+  assert.equal(buildWaybackUrl('about:blank', '2022-11-29'), null);
 
-  const redditFallback = buildRedditFallbackUrls('人工智能', '2022-11-30');
+  const redditFallback = buildRedditFallbackUrls('人工智能', '2022-11-29');
   assert.ok(redditFallback && typeof redditFallback.googleUrl === 'string' && typeof redditFallback.kagiUrl === 'string');
   const gUrl = new URL(redditFallback.googleUrl);
   assert.equal(gUrl.hostname, 'www.google.com');
   assert.ok(gUrl.searchParams.get('q')?.includes('site:reddit.com'));
   assert.ok(gUrl.searchParams.get('q')?.includes('人工智能'));
-  assert.equal(gUrl.searchParams.get('tbs'), 'cdr:1,cd_max:11/30/2022');
+  assert.equal(gUrl.searchParams.get('tbs'), 'cdr:1,cd_max:11/29/2022');
 
   const kUrl = new URL(redditFallback.kagiUrl);
   assert.equal(kUrl.hostname, 'kagi.com');
   assert.ok(kUrl.searchParams.get('q')?.includes('site:reddit.com'));
   assert.ok(kUrl.searchParams.get('q')?.includes('人工智能'));
-  assert.equal(kUrl.searchParams.get('to_date'), '2022-11-30');
+  assert.equal(kUrl.searchParams.get('to_date'), '2022-11-29');
 
   assert.equal(isRedditSearchUrl('https://www.reddit.com/search/?q=ai'), true);
   assert.equal(isRedditSearchUrl('https://old.reddit.com/search?q=ai'), true);
@@ -563,7 +571,7 @@ test('Test 7: storage.js validation, whitelist, config round-trip, and cross-fil
   assert.equal(CONFIG_VERSION, 1);
   assert.deepEqual(STORAGE_KEYS, ['enabled', 'cutoffDate', 'sites', 'whitelist']);
   assert.equal(DEFAULT_CONFIG.enabled, true);
-  assert.equal(DEFAULT_CONFIG.cutoffDate, '2022-11-30');
+  assert.equal(DEFAULT_CONFIG.cutoffDate, '2022-11-29');
   assert.deepEqual(DEFAULT_CONFIG.whitelist, []);
   assert.equal(Object.keys(DEFAULT_CONFIG.sites).length, 21);
 

@@ -598,8 +598,17 @@ async function handleRuntimeMessage(message) {
 
 // Register all Chrome event listeners synchronously at the top level for reliable MV3 wakeup.
 
-chrome.runtime.onInstalled.addListener(() => {
-  syncAll().catch((err) => {
+chrome.runtime.onInstalled.addListener((details) => {
+  (async () => {
+    // Migrate 1.0.0 default cutoffDate (2022-11-30) to 2022-11-29 so ChatGPT launch day is excluded.
+    if (details?.reason === 'update' && details.previousVersion === '1.0.0') {
+      const current = await loadConfig();
+      if (current.cutoffDate === '2022-11-30') {
+        await saveConfig({ cutoffDate: '2022-11-29' });
+      }
+    }
+    await syncAll();
+  })().catch((err) => {
     console.error('[Before AI] onInstalled syncAll failed:', err);
   });
 });

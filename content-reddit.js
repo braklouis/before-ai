@@ -2,7 +2,7 @@
   'use strict';
 
   const BAR_ID = 'before-ai-reddit-bar';
-  const DEFAULT_CUTOFF_DATE = '2022-11-30';
+  const DEFAULT_CUTOFF_DATE = '2022-11-29';
   const STORAGE_KEYS = ['enabled', 'cutoffDate', 'sites', 'whitelist'];
 
   if (typeof window.__beforeAiRedditRender === 'function') {

@@ -2,7 +2,7 @@
  * Site definitions, date formatting, DNR rule builders, and URL rewrite helpers for Before AI.
  */
 
-export const DEFAULT_CUTOFF_DATE = '2022-11-30';
+export const DEFAULT_CUTOFF_DATE = '2022-11-29';
 
 export const SITE_GROUPS = [
   { id: 'search', label: '搜索引擎' },
