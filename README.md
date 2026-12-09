@@ -1,0 +1,92 @@
+# Before AI
+
+一个轻量级 Chrome / Brave MV3 扩展，将你的搜索结果、学术检索、维基百科阅读与网页快照默认锁定在 **2022-11-30**（ChatGPT 发布前，支持自定义截止日期），帮助你获取更纯净的 AI 前时代信息。
+
+---
+
+## 安装与加载（Chrome / Brave）
+
+```bash
+git clone https://github.com/braklouis/before-ai.git
+```
+
+1. 打开浏览器，在地址栏输入 `chrome://extensions`（Brave 同理，也可使用 `brave://extensions`）。
+2. 开启右上角的 **开发者模式（Developer mode）**。
+3. 点击 **加载已解压的扩展程序（Load unpacked）**。
+4. 选择克隆或下载后的项目根目录 `before-ai/`。
+5. 安装完成后，建议将扩展图标固定到工具栏；开启状态下图标呈琥珀色，徽章显示 `ON`。
+
+---
+
+## 支持的 21 个站点与快速验证
+
+### 1. 搜索引擎（6 个，DNR URL 参数重写）
+- **Google**（含常见国家/地区域名）：搜索任意关键词，地址栏自动附加 `tbs=cdr:1,cd_max:11/30/2022`（或当前截止日期）。
+- **Kagi**：搜索后自动附加 `to_date=2022-11-30`。
+- **Bing**（`www.bing.com` / `cn.bing.com`）：搜索后自动附加 `filters=ex1:%22ez5_1_19326%22`。
+- **DuckDuckGo**：搜索后自动附加 `df=1990-01-01..2022-11-30`。
+- **Brave Search**：搜索后自动附加 `tf=1990-01-01to2022-11-30`。
+- **百度**：搜索后自动附加 `gpc=stf%3D946656000%2C1669852799%7Cstftype%3D2`。
+
+### 2. 学术论文（9 个，DNR URL 参数重写）
+- **Google Scholar**：自动附加 `as_yhi=2022`。
+- **Semantic Scholar**：自动附加 `year%5B0%5D=&year%5B1%5D=2022`。
+- **arXiv**：自动附加 `date-filter_by=date_range&date-to_date=2022-11-30`。
+- **PubMed**：自动附加 `filter=dates.1000/1/1-2022/11/30`。
+- **IEEE Xplore**：自动附加 `ranges=1800_2022_Year`。
+- **ACM DL**：自动附加 `BeforeYear=2022`。
+- **Springer Link**：自动附加 `dateFrom=1800&dateTo=2022`。
+- **JSTOR**：自动附加 `ed=2022`。
+- **OpenAlex**：自动附加 `filter=to_publication_date:2022-11-30`。
+
+### 3. 百科与内容社区（6 个）
+- **Wikipedia**（`*.wikipedia.org` 多语言版本，DNR 不适用的动态修订查询）：
+  - 访问任意条目（如 `https://en.wikipedia.org/wiki/Python` 或 `https://zh.wikipedia.org/wiki/人工智能`），自动查询 MediaWiki API 并在当前标签页跳转到截止日期前的最后修订版本（`oldid=`，保留 `#hash` 锚点）。
+  - 若条目创建于截止日期之后，页面顶部显示不遮挡内容的提示条：`Before AI：此词条创建于 <cutoffDate> 之后`。
+  - 特殊页面（`Special:`、`File:`、`Category:`、`特殊:` 等）及已含 `oldid=` / `diff=` 的历史页不会被重复重定向。
+- **Hacker News (Algolia)**：搜索后自动附加 `dateRange=custom&dateEnd=1669852799`。
+- **YouTube**：在 `www.youtube.com/results?search_query=...` 搜索时自动追加 `before:2022-11-30`（已包含 `before:` 时不重复追加）。
+- **GitHub**：在 `github.com/search?q=...` 搜索时自动追加 `created:<=2022-11-30`（已包含 `created:` 或 `pushed:` 时不重复追加）。
+- **StackOverflow**：在 `stackoverflow.com/search?q=...` 搜索时自动追加 `created:..2022-11-30`（已包含 `created:` 时不重复追加）。
+- **Reddit**：访问 `www.reddit.com/search` 或 `old.reddit.com/search` 时，页面顶部注入隔离样式（Shadow DOM）的快捷横幅，可一键以 `site:reddit.com` + 当前搜索词跳转到 Google 或 Kagi 查看截止日期前的结果。
+
+---
+
+## 核心功能验证指南
+
+1. **Wayback Machine 历史快照**
+   - **右键菜单**：在任意 `http/https` 页面空白处右键选择「用 Before AI 打开当前网页（2022 快照）」，或在链接上右键选择「用 Before AI 打开此链接（2022 快照）」。
+   - **快捷键**：按 `Alt+Shift+B` 在右侧新标签页打开当前页的 `https://web.archive.org/web/<YYYYMMDD>235959/<url>` 快照（在 `web.archive.org` 或 `chrome://` 等内部页面不会重复跳转）。
+   - **Popup 按钮**：点击扩展图标后点击「用 2022 快照打开当前页」。
+
+2. **单站点临时暂停 / 恢复（白名单）**
+   - 在任意 `http/https` 页面打开 Popup，点击「在此站点暂停 Before AI」即可将该域名加入白名单并刷新当前标签页（若当前为带 `oldid=` 的 Wikipedia 页面，会自动去掉 `oldid=`/`diff=` 回到最新版）。
+   - 再次打开 Popup 点击「恢复此站点的 Before AI」，或展开「已豁免站点」手动添加/删除域名即可恢复。
+
+3. **自定义截止日期与 JSON 配置导入 / 导出**
+   - 在 Popup 顶部修改日期（范围 `1990-01-01` 至 `2099-12-31`），点击「重置」可一键恢复 `2022-11-30`。
+   - 点击底部「导出配置」可下载 `before-ai-config.json`；点击「导入配置」选择合法 JSON 文件即可校验并恢复全局开关、截止日期、21 个站点开关与白名单。
+
+---
+
+## 自动化自检
+
+项目构建完成后，可运行零依赖 Node 测试：
+
+```bash
+node --check *.js
+node --test tests/verify.mjs
+```
+
+---
+
+## 架构说明：如何新增站点
+
+1. **`sites.js`**（规则与 URL 工具集中层）：
+   - 在 `SITES` 数组添加新站点定义 `{ id, name, group, mode }`（`mode` 可选 `'dnr'`、`'query'`、`'wikipedia'`、`'reddit'`）。
+   - 若为 DNR 站点：在 DNR 规则生成列表中追加规则模板（提供匹配的 `regexFilter`、防循环的 `allow` 正则，以及 `addOrReplaceParams` 参数）。注意 Chromium RE2 正则引擎不支持 `(?!`、`(?=`、`(?<!`、`(?<=`、`\1` 等语法。
+   - 若为前端搜索词拼接站点（`mode: 'query'`）：在 `rewriteQuerySiteUrl` 中补充路径判断、参数名及防重入正则。
+2. **`manifest.json`**：
+   - 若涉及新域名且需 `webNavigation` / `scripting` / DNR 生效，将对应匹配模式添加到 `host_permissions`（如使用内容脚本则同步添加到 `content_scripts`）。
+3. **存储与 UI 自动同步**：
+   - `storage.js` 会基于 `ALL_SITE_IDS` 自动生成默认开关与校验逻辑，`popup.js` 会按 `SITE_GROUPS` 与 `SITES` 自动渲染开关网格，无需手动修改 UI 模板。

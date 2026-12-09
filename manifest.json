@@ -1,0 +1,110 @@
+{
+  "manifest_version": 3,
+  "name": "Before AI",
+  "version": "1.0.0",
+  "description": "将搜索、学术检索与百科浏览时间锁定在生成式 AI 普及之前（默认 2022-11-30 之前）。",
+  "permissions": [
+    "declarativeNetRequest",
+    "storage",
+    "contextMenus",
+    "webNavigation",
+    "tabs",
+    "scripting"
+  ],
+  "host_permissions": [
+    "*://*.google.com/*",
+    "*://*.google.co.uk/*",
+    "*://*.google.co.jp/*",
+    "*://*.google.de/*",
+    "*://*.google.fr/*",
+    "*://*.google.ca/*",
+    "*://*.google.com.au/*",
+    "*://*.google.com.hk/*",
+    "*://*.google.com.tw/*",
+    "*://*.google.com.sg/*",
+    "*://*.google.co.in/*",
+    "*://*.google.co.kr/*",
+    "*://*.google.es/*",
+    "*://*.google.it/*",
+    "*://*.google.nl/*",
+    "*://*.google.se/*",
+    "*://*.google.ch/*",
+    "*://*.google.at/*",
+    "*://*.google.be/*",
+    "*://*.google.pl/*",
+    "*://*.google.ru/*",
+    "*://*.google.com.br/*",
+    "*://*.google.com.mx/*",
+    "*://*.google.co.id/*",
+    "*://*.google.co.th/*",
+    "*://*.google.com.vn/*",
+    "*://*.google.com.my/*",
+    "*://*.google.co.za/*",
+    "*://*.google.ie/*",
+    "*://*.google.co.nz/*",
+    "*://kagi.com/*",
+    "*://www.bing.com/*",
+    "*://cn.bing.com/*",
+    "*://duckduckgo.com/*",
+    "*://www.duckduckgo.com/*",
+    "*://search.brave.com/*",
+    "*://www.baidu.com/*",
+    "*://www.semanticscholar.org/*",
+    "*://arxiv.org/*",
+    "*://pubmed.ncbi.nlm.nih.gov/*",
+    "*://ieeexplore.ieee.org/*",
+    "*://dl.acm.org/*",
+    "*://link.springer.com/*",
+    "*://www.jstor.org/*",
+    "*://openalex.org/*",
+    "*://hn.algolia.com/*",
+    "*://*.wikipedia.org/*",
+    "*://www.youtube.com/*",
+    "*://m.youtube.com/*",
+    "*://github.com/*",
+    "*://stackoverflow.com/*",
+    "*://www.stackoverflow.com/*",
+    "*://www.reddit.com/*",
+    "*://old.reddit.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Before AI",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "commands": {
+    "open-wayback": {
+      "suggested_key": {
+        "default": "Alt+Shift+B"
+      },
+      "description": "用 Before AI 打开当前网页的历史快照"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://www.reddit.com/search*",
+        "*://old.reddit.com/search*"
+      ],
+      "js": [
+        "content-reddit.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

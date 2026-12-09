@@ -1,0 +1,591 @@
+/**
+ * Site definitions, date formatting, DNR rule builders, and URL rewrite helpers for Before AI.
+ */
+
+export const DEFAULT_CUTOFF_DATE = '2022-11-30';
+
+export const SITE_GROUPS = [
+  { id: 'search', label: '搜索引擎' },
+  { id: 'academic', label: '学术论文' },
+  { id: 'community', label: '百科与内容社区' },
+];
+
+export const SITES = [
+  // 搜索引擎 (6)
+  { id: 'google', name: 'Google', group: 'search', mode: 'dnr' },
+  { id: 'kagi', name: 'Kagi', group: 'search', mode: 'dnr' },
+  { id: 'bing', name: 'Bing', group: 'search', mode: 'dnr' },
+  { id: 'duckduckgo', name: 'DuckDuckGo', group: 'search', mode: 'dnr' },
+  { id: 'brave', name: 'Brave Search', group: 'search', mode: 'dnr' },
+  { id: 'baidu', name: '百度', group: 'search', mode: 'dnr' },
+
+  // 学术论文 (9)
+  { id: 'google_scholar', name: 'Google Scholar', group: 'academic', mode: 'dnr' },
+  { id: 'semantic_scholar', name: 'Semantic Scholar', group: 'academic', mode: 'dnr' },
+  { id: 'arxiv', name: 'arXiv', group: 'academic', mode: 'dnr' },
+  { id: 'pubmed', name: 'PubMed', group: 'academic', mode: 'dnr' },
+  { id: 'ieee', name: 'IEEE Xplore', group: 'academic', mode: 'dnr' },
+  { id: 'acm', name: 'ACM DL', group: 'academic', mode: 'dnr' },
+  { id: 'springer', name: 'Springer Link', group: 'academic', mode: 'dnr' },
+  { id: 'jstor', name: 'JSTOR', group: 'academic', mode: 'dnr' },
+  { id: 'openalex', name: 'OpenAlex', group: 'academic', mode: 'dnr' },
+
+  // 百科与内容社区 (6)
+  { id: 'wikipedia', name: 'Wikipedia', group: 'community', mode: 'wikipedia' },
+  { id: 'hn_algolia', name: 'Hacker News', group: 'community', mode: 'dnr' },
+  { id: 'youtube', name: 'YouTube', group: 'community', mode: 'query' },
+  { id: 'github', name: 'GitHub', group: 'community', mode: 'query' },
+  { id: 'stackoverflow', name: 'StackOverflow', group: 'community', mode: 'query' },
+  { id: 'reddit', name: 'Reddit', group: 'community', mode: 'reddit' },
+];
+
+export const ALL_SITE_IDS = SITES.map((site) => site.id);
+
+const MS_PER_DAY = 86400000;
+
+const WIKI_EXCLUDED_NAMESPACES = new Set([
+  'special',
+  'file',
+  'category',
+  'help',
+  'talk',
+  'user',
+  'wikipedia',
+  'template',
+  'portal',
+  'module',
+  'draft',
+  'mediawiki',
+  'media',
+  'timedtext',
+  'book',
+  '特殊',
+  '文件',
+  '档案',
+  '檔案',
+  '分类',
+  '分類',
+  '帮助',
+  '幫助',
+  '讨论',
+  '討論',
+  '维基百科',
+  '維基百科',
+  '用户',
+  '用戶',
+  '模板',
+  '模块',
+  '模塊',
+  '主题',
+  '主題',
+  '草稿',
+]);
+
+function parseStrictIsoDate(dateStr) {
+  if (typeof dateStr !== 'string') return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1990 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month - 1 ||
+    dt.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return {
+    year,
+    month,
+    day,
+    yyyy: match[1],
+    mm: match[2],
+    dd: match[3],
+  };
+}
+
+function hostMatchesWhitelist(hostname, whitelist) {
+  if (!hostname || !Array.isArray(whitelist) || whitelist.length === 0) {
+    return false;
+  }
+  const host = hostname.toLowerCase();
+  for (const entry of whitelist) {
+    if (typeof entry !== 'string' || !entry) continue;
+    const d = entry.toLowerCase();
+    if (host === d || host.endsWith('.' + d)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Format a YYYY-MM-DD cutoff date into all engine-specific representations using Date.UTC.
+ */
+export function formatDateParts(dateStr) {
+  const parsed = parseStrictIsoDate(dateStr) || parseStrictIsoDate(DEFAULT_CUTOFF_DATE);
+  const { year, month, day, yyyy, mm, dd } = parsed;
+  const iso = `${yyyy}-${mm}-${dd}`;
+  const usDate = `${mm}/${dd}/${yyyy}`;
+  const slashDate = `${yyyy}/${mm}/${dd}`;
+  const waybackTimestamp = `${yyyy}${mm}${dd}235959`;
+  const wikiRvstart = `${iso}T23:59:59Z`;
+  const epochDays = Math.floor(Date.UTC(year, month - 1, day) / MS_PER_DAY);
+  const endUnixTs = Math.floor(Date.UTC(year, month - 1, day, 23, 59, 59) / 1000);
+
+  return {
+    year,
+    month,
+    day,
+    yyyy,
+    mm,
+    dd,
+    iso,
+    usDate,
+    slashDate,
+    waybackTimestamp,
+    wikiRvstart,
+    epochDays,
+    endUnixTs,
+  };
+}
+
+const DNR_SITE_SPECS = [
+  {
+    id: 'google',
+    matchRegex: '^https?://(www\\.)?google\\.[a-z]{2,3}(\\.[a-z]{2})?/search\\?([^#]*&)?q=',
+    allowRegex: '^https?://(www\\.)?google\\.[a-z]{2,3}(\\.[a-z]{2})?/search\\?([^#]*&)?tbs=',
+    getParams: (d) => [{ key: 'tbs', value: 'cdr:1,cd_max:' + d.usDate }],
+  },
+  {
+    id: 'kagi',
+    matchRegex: '^https?://kagi\\.com/search\\?([^#]*&)?q=',
+    allowRegex: '^https?://kagi\\.com/search\\?([^#]*&)?(to_date|dr)=',
+    getParams: (d) => [{ key: 'to_date', value: d.iso }],
+  },
+  {
+    id: 'bing',
+    matchRegex: '^https?://(www|cn)\\.bing\\.com/search\\?([^#]*&)?q=',
+    allowRegex: '^https?://(www|cn)\\.bing\\.com/search\\?([^#]*&)?filters=',
+    getParams: (d) => [{ key: 'filters', value: 'ex1:%22ez5_1_' + d.epochDays + '%22' }],
+  },
+  {
+    id: 'duckduckgo',
+    matchRegex: '^https?://(www\\.)?duckduckgo\\.com/\\?([^#]*&)?q=',
+    allowRegex: '^https?://(www\\.)?duckduckgo\\.com/\\?([^#]*&)?df=',
+    getParams: (d) => [{ key: 'df', value: '1990-01-01..' + d.iso }],
+  },
+  {
+    id: 'brave',
+    matchRegex: '^https?://search\\.brave\\.com/search\\?([^#]*&)?q=',
+    allowRegex: '^https?://search\\.brave\\.com/search\\?([^#]*&)?tf=',
+    getParams: (d) => [{ key: 'tf', value: '1990-01-01to' + d.iso }],
+  },
+  {
+    id: 'baidu',
+    matchRegex: '^https?://www\\.baidu\\.com/s\\?',
+    allowRegex: '^https?://www\\.baidu\\.com/s\\?([^#]*&)?gpc=',
+    getParams: (d) => [{ key: 'gpc', value: 'stf%3D946656000%2C' + d.endUnixTs + '%7Cstftype%3D2' }],
+  },
+  {
+    id: 'google_scholar',
+    matchRegex: '^https?://scholar\\.google\\.[a-z]{2,3}(\\.[a-z]{2})?/scholar\\?',
+    allowRegex: '^https?://scholar\\.google\\.[a-z]{2,3}(\\.[a-z]{2})?/scholar\\?([^#]*&)?as_yhi=',
+    getParams: (d) => [{ key: 'as_yhi', value: d.yyyy }],
+  },
+  {
+    id: 'semantic_scholar',
+    matchRegex: '^https?://www\\.semanticscholar\\.org/search\\?',
+    allowRegex: '^https?://www\\.semanticscholar\\.org/search\\?([^#]*&)?year(\\[|%5b)[01](\\]|%5d)=',
+    getParams: (d) => [
+      { key: 'year%5B0%5D', value: '' },
+      { key: 'year%5B1%5D', value: d.yyyy },
+    ],
+  },
+  {
+    id: 'arxiv',
+    matchRegex: '^https?://arxiv\\.org/search(/[^?#]*)?\\?',
+    allowRegex: '^https?://arxiv\\.org/search(/[^?#]*)?\\?([^#]*&)?(date-to_date|date-filter_by)=',
+    getParams: (d) => [
+      { key: 'date-filter_by', value: 'date_range' },
+      { key: 'date-to_date', value: d.iso },
+    ],
+  },
+  {
+    id: 'pubmed',
+    matchRegex: '^https?://pubmed\\.ncbi\\.nlm\\.nih\\.gov/\\?([^#]*&)?term=',
+    allowRegex: '^https?://pubmed\\.ncbi\\.nlm\\.nih\\.gov/\\?([^#]*&)?filter=',
+    getParams: (d) => [{ key: 'filter', value: 'dates.1000/1/1-' + d.slashDate }],
+  },
+  {
+    id: 'ieee',
+    matchRegex: '^https?://ieeexplore\\.ieee\\.org/search/searchresult\\.jsp\\?',
+    allowRegex: '^https?://ieeexplore\\.ieee\\.org/search/searchresult\\.jsp\\?([^#]*&)?ranges=',
+    getParams: (d) => [{ key: 'ranges', value: '1800_' + d.yyyy + '_Year' }],
+  },
+  {
+    id: 'acm',
+    matchRegex: '^https?://dl\\.acm\\.org/action/doSearch\\?',
+    allowRegex: '^https?://dl\\.acm\\.org/action/doSearch\\?([^#]*&)?BeforeYear=',
+    getParams: (d) => [{ key: 'BeforeYear', value: d.yyyy }],
+  },
+  {
+    id: 'springer',
+    matchRegex: '^https?://link\\.springer\\.com/search\\?',
+    allowRegex: '^https?://link\\.springer\\.com/search\\?([^#]*&)?(dateTo|dateFrom)=',
+    getParams: (d) => [
+      { key: 'dateFrom', value: '1800' },
+      { key: 'dateTo', value: d.yyyy },
+    ],
+  },
+  {
+    id: 'jstor',
+    matchRegex: '^https?://www\\.jstor\\.org/action/doBasicSearch\\?',
+    allowRegex: '^https?://www\\.jstor\\.org/action/doBasicSearch\\?([^#]*&)?ed=',
+    getParams: (d) => [{ key: 'ed', value: d.yyyy }],
+  },
+  {
+    id: 'openalex',
+    matchRegex: '^https?://openalex\\.org/works([?#]|$)',
+    allowRegex: '^https?://openalex\\.org/works\\?([^#]*&)?filter=',
+    getParams: (d) => [{ key: 'filter', value: 'to_publication_date:' + d.iso }],
+  },
+  {
+    id: 'hn_algolia',
+    matchRegex: '^https?://hn\\.algolia\\.com/(\\?|$)',
+    allowRegex: '^https?://hn\\.algolia\\.com/\\?([^#]*&)?(dateEnd|dateRange)=',
+    getParams: (d) => [
+      { key: 'dateRange', value: 'custom' },
+      { key: 'dateEnd', value: String(d.endUnixTs) },
+    ],
+  },
+];
+
+/**
+ * Build declarativeNetRequest rules for all enabled DNR sites.
+ */
+export function buildDynamicRules(config) {
+  if (!config || !config.enabled) {
+    return [];
+  }
+
+  const d = formatDateParts(config.cutoffDate);
+  const sites = config.sites || {};
+  const whitelist = Array.isArray(config.whitelist)
+    ? config.whitelist.filter((item) => typeof item === 'string' && item.length > 0)
+    : [];
+
+  const rules = [];
+
+  DNR_SITE_SPECS.forEach((spec, idx) => {
+    if (sites[spec.id] === false || !(spec.id in sites)) {
+      return;
+    }
+
+    const redirectId = (idx + 1) * 10 + 1;
+    const allowId = (idx + 1) * 10 + 2;
+
+    const redirectCondition = {
+      regexFilter: spec.matchRegex,
+      isUrlFilterCaseSensitive: false,
+      resourceTypes: ['main_frame'],
+    };
+
+    if (whitelist.length > 0) {
+      redirectCondition.excludedRequestDomains = [...whitelist];
+    }
+
+    rules.push({
+      id: redirectId,
+      priority: 1,
+      action: {
+        type: 'redirect',
+        redirect: {
+          transform: {
+            queryTransform: {
+              addOrReplaceParams: spec.getParams(d),
+            },
+          },
+        },
+      },
+      condition: redirectCondition,
+    });
+
+    rules.push({
+      id: allowId,
+      priority: 2,
+      action: {
+        type: 'allow',
+      },
+      condition: {
+        regexFilter: spec.allowRegex,
+        isUrlFilterCaseSensitive: false,
+        resourceTypes: ['main_frame'],
+      },
+    });
+  });
+
+  return rules;
+}
+
+/**
+ * Rewrite search query URLs for YouTube, GitHub, and StackOverflow by appending a cutoff operator.
+ */
+export function rewriteQuerySiteUrl(urlString, config) {
+  if (!config || !config.enabled) {
+    return null;
+  }
+
+  let url;
+  try {
+    url = new URL(urlString);
+  } catch {
+    return null;
+  }
+
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return null;
+  }
+
+  const hostname = url.hostname.toLowerCase();
+  if (hostMatchesWhitelist(hostname, config.whitelist)) {
+    return null;
+  }
+
+  const sites = config.sites || {};
+  const d = formatDateParts(config.cutoffDate);
+
+  if (
+    (hostname === 'www.youtube.com' || hostname === 'm.youtube.com') &&
+    url.pathname === '/results'
+  ) {
+    if (!sites.youtube) return null;
+    const raw = url.searchParams.get('search_query');
+    if (!raw || !raw.trim()) return null;
+    if (/(^|\s)before:/i.test(raw)) return null;
+    url.searchParams.set('search_query', `${raw.trim()} before:${d.iso}`);
+    return url.toString();
+  }
+
+  if (hostname === 'github.com' && url.pathname === '/search') {
+    if (!sites.github) return null;
+    const raw = url.searchParams.get('q');
+    if (!raw || !raw.trim()) return null;
+    if (/(^|\s)(created|pushed):/i.test(raw)) return null;
+    url.searchParams.set('q', `${raw.trim()} created:<=${d.iso}`);
+    return url.toString();
+  }
+
+  if (
+    (hostname === 'stackoverflow.com' || hostname === 'www.stackoverflow.com') &&
+    url.pathname === '/search'
+  ) {
+    if (!sites.stackoverflow) return null;
+    const raw = url.searchParams.get('q');
+    if (!raw || !raw.trim()) return null;
+    if (/(^|\s)created:/i.test(raw)) return null;
+    url.searchParams.set('q', `${raw.trim()} created:..${d.iso}`);
+    return url.toString();
+  }
+
+  return null;
+}
+
+function isExcludedWikiTitle(title) {
+  const colonIdx = title.indexOf(':');
+  if (colonIdx <= 0) return false;
+  const nsRaw = title.slice(0, colonIdx).trim().replace(/ /g, '_');
+  const nsLower = nsRaw.toLowerCase();
+  if (WIKI_EXCLUDED_NAMESPACES.has(nsLower) || WIKI_EXCLUDED_NAMESPACES.has(nsRaw)) {
+    return true;
+  }
+  if (/_talk$/i.test(nsLower) || /_讨论$/.test(nsRaw) || /_討論$/.test(nsRaw)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Parse a Wikipedia article URL for time-travel revision lookup, or return null if excluded.
+ */
+export function parseWikipediaArticleUrl(urlString) {
+  let url;
+  try {
+    url = new URL(urlString);
+  } catch {
+    return null;
+  }
+
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return null;
+  }
+
+  const hostname = url.hostname.toLowerCase();
+  const hostMatch = /^([a-z0-9-]+)(?:\.m)?\.wikipedia\.org$/i.exec(hostname);
+  if (!hostMatch) {
+    return null;
+  }
+
+  const lang = hostMatch[1].toLowerCase();
+  if (lang === 'www' || lang === 'm') {
+    return null;
+  }
+
+  if (url.searchParams.has('oldid') || url.searchParams.has('diff')) {
+    return null;
+  }
+
+  const action = url.searchParams.get('action');
+  if (action && action.toLowerCase() !== 'view') {
+    return null;
+  }
+
+  let rawTitle = '';
+  if (url.pathname.startsWith('/wiki/')) {
+    rawTitle = url.pathname.slice('/wiki/'.length);
+  } else if (url.pathname === '/w/index.php') {
+    const paramTitle = url.searchParams.get('title');
+    if (!paramTitle) return null;
+    rawTitle = encodeURIComponent(paramTitle.replace(/ /g, '_'));
+  } else {
+    return null;
+  }
+
+  if (!rawTitle) {
+    return null;
+  }
+
+  let decoded;
+  try {
+    decoded = decodeURIComponent(rawTitle);
+  } catch {
+    return null;
+  }
+
+  const title = decoded.replace(/_/g, ' ').trim();
+  if (!title || isExcludedWikiTitle(title)) {
+    return null;
+  }
+
+  return {
+    lang,
+    hostname: url.hostname,
+    title,
+    encodedTitle: rawTitle,
+    hash: url.hash || '',
+  };
+}
+
+/**
+ * Build the MediaWiki API URL to fetch the latest revision on or before cutoffDate.
+ */
+export function buildWikipediaApiUrl(lang, title, cutoffDate) {
+  const { iso } = formatDateParts(cutoffDate);
+  return `https://${lang}.wikipedia.org/w/api.php?action=query&prop=revisions&titles=${encodeURIComponent(title)}&rvlimit=1&rvstart=${iso}T23:59:59Z&rvdir=older&redirects=1&format=json&origin=*`;
+}
+
+/**
+ * Build the historical Wikipedia revision URL for a given revid.
+ */
+export function buildWikipediaRevisionUrl(hostname, title, revid, hash) {
+  const safeTitle = encodeURIComponent(String(title).replace(/ /g, '_'));
+  return `https://${hostname}/w/index.php?title=${safeTitle}&oldid=${revid}${hash || ''}`;
+}
+
+/**
+ * Remove oldid and diff query parameters from a Wikipedia URL.
+ */
+export function stripWikipediaOldid(urlString) {
+  let url;
+  try {
+    url = new URL(urlString);
+  } catch {
+    return null;
+  }
+
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return null;
+  }
+
+  const hostname = url.hostname.toLowerCase();
+  if (!hostname.endsWith('.wikipedia.org')) {
+    return null;
+  }
+
+  url.searchParams.delete('oldid');
+  url.searchParams.delete('diff');
+  return url.toString();
+}
+
+/**
+ * Build a Wayback Machine snapshot URL for an http/https target URL.
+ */
+export function buildWaybackUrl(urlString, cutoffDate) {
+  let url;
+  try {
+    url = new URL(urlString);
+  } catch {
+    return null;
+  }
+
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return null;
+  }
+
+  const hostname = url.hostname.toLowerCase();
+  if (hostname === 'web.archive.org' || hostname.endsWith('.web.archive.org')) {
+    return null;
+  }
+
+  const { waybackTimestamp } = formatDateParts(cutoffDate);
+  return `https://web.archive.org/web/${waybackTimestamp}/${url.toString()}`;
+}
+
+/**
+ * Build Google and Kagi site:reddit.com fallback search URLs constrained to cutoffDate.
+ */
+export function buildRedditFallbackUrls(query, cutoffDate) {
+  const d = formatDateParts(cutoffDate);
+  const trimmed = typeof query === 'string' ? query.trim() : '';
+  const scopedQuery = trimmed ? `site:reddit.com ${trimmed}` : 'site:reddit.com';
+
+  const googleUrl = new URL('https://www.google.com/search');
+  googleUrl.searchParams.set('q', scopedQuery);
+  googleUrl.searchParams.set('tbs', `cdr:1,cd_max:${d.usDate}`);
+
+  const kagiUrl = new URL('https://kagi.com/search');
+  kagiUrl.searchParams.set('q', scopedQuery);
+  kagiUrl.searchParams.set('to_date', d.iso);
+
+  return {
+    googleUrl: googleUrl.toString(),
+    kagiUrl: kagiUrl.toString(),
+  };
+}
+
+/**
+ * Check whether a URL is a Reddit search page (www.reddit.com or old.reddit.com).
+ */
+export function isRedditSearchUrl(urlString) {
+  let url;
+  try {
+    url = new URL(urlString);
+  } catch {
+    return false;
+  }
+
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return false;
+  }
+
+  const hostname = url.hostname.toLowerCase();
+  return (
+    (hostname === 'www.reddit.com' || hostname === 'old.reddit.com') &&
+    url.pathname.startsWith('/search')
+  );
+}

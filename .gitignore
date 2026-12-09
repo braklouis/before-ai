@@ -1,0 +1,8 @@
+.DS_Store
+Thumbs.db
+*.log
+*.sqlite
+*.db
+.vscode/
+.idea/
+before-ai-config.json

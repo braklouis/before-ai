@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Retro warm amber/terracotta badge -->
+  <rect x="2" y="2" width="124" height="124" rx="28" ry="28" fill="#B45309"/>
+  <rect x="8" y="8" width="112" height="112" rx="22" ry="22" fill="none" stroke="#FEF3C7" stroke-opacity="0.24" stroke-width="2"/>
+
+  <!-- Hourglass motif -->
+  <g fill="#FFFFFF">
+    <rect x="46" y="17" width="36" height="4.5" rx="2"/>
+    <polygon points="48.5,21.5 79.5,21.5 64,34"/>
+    <polygon points="64,32 48.5,45.5 79.5,45.5"/>
+    <rect x="46" y="45.5" width="36" height="4.5" rx="2"/>
+  </g>
+
+  <!-- Crisp geometric "22" -->
+  <g fill="none" stroke="#FFFFFF" stroke-width="9.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 26.4 76.5 A 14 14 0 1 1 53.4 81.8 L 26.4 104.2 L 54.3 104.2"/>
+    <path d="M 73.7 76.5 A 14 14 0 1 1 100.7 81.8 L 73.7 104.2 L 101.6 104.2"/>
+  </g>
+</svg>
